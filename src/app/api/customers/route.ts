@@ -87,11 +87,24 @@ export async function GET(req: NextRequest) {
     ]
   }
 
-  const orderBy: Record<string, string> =
-    sort === 'name' ? { name: 'asc' } :
-    sort === 'createdAt' ? { createdAt: 'desc' } :
-    sort === 'lastActivity' ? { lastActivityAt: 'desc' } :
-    { updatedAt: 'desc' }
+  // Veritabanı gezgini: whitelisted sıralama alanları + yön (asc/desc).
+  // Geriye dönük uyum: sortDir verilmezse name→asc, diğer→desc davranışı korunur.
+  const SORTABLE: Record<string, string> = {
+    name: 'name',
+    sector: 'sector',
+    city: 'city',
+    status: 'status',
+    customerType: 'customerType',
+    segment: 'segment',
+    source: 'source',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt',
+    lastActivity: 'lastActivityAt',
+  }
+  const sortDirRaw = url.searchParams.get('sortDir') || (sort === 'name' ? 'asc' : 'desc')
+  const direction = sortDirRaw === 'asc' ? 'asc' : 'desc'
+  const orderField = SORTABLE[sort] || 'updatedAt'
+  const orderBy: Record<string, string> = { [orderField]: direction }
 
   const [customers, total] = await Promise.all([
     db.customer.findMany({

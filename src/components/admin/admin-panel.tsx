@@ -43,6 +43,7 @@ import {
   Eye, Edit3, BarChart3, ListTree, Activity, Clock, Hash,
   CircleUser, Layers, Coffee, Store, Blocks, UserRound,
   History, Filter, ScrollText, ChevronLeft, Loader2, Download, LayoutGrid, Star, Stamp,
+  Database, Table2,
 } from 'lucide-react'
 import { initials, formatRelative, formatDateTime, formatDate } from '@/lib/format'
 import {
@@ -59,6 +60,7 @@ import { WaitlistTab } from './waitlist-tab'
 import { StampCardTab } from './stampcard-tab'
 import { DomainsTab } from './domains-tab'
 import { ServicesTab } from './services-tab'
+import { DataExplorer } from './data-explorer'
 
 // ─── API tipleri ────────────────────────────────────────────────
 interface OverviewResponse {
@@ -1364,6 +1366,8 @@ export function AdminPanel() {
   const [selectedUser, setSelectedUser] = useState<UserListItem | null>(null)
   const [typeDialogCustomer, setTypeDialogCustomer] = useState<Customer | null>(null)
   const [roleDialogUser, setRoleDialogUser] = useState<UserListItem | null>(null)
+  // Müşteriler & Roller sekmesi için görünüm modu: veritabanı / klasik panel
+  const [adminView, setAdminView] = useState<'db' | 'panel'>('db')
 
   // Overview verisi
   const { data: overview, isLoading: overviewLoading, refetch: refetchOverview, isFetching: overviewFetching } = useQuery({
@@ -1565,6 +1569,47 @@ export function AdminPanel() {
         </TabsContent>
 
         <TabsContent value="customers" className="space-y-4">
+          {/* Görünüm seçici: Veritabanı Gezgini ↔ Klasik Panel */}
+          <div className="flex items-center justify-between gap-2 flex-wrap rounded-lg border bg-card px-2.5 py-2">
+            <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+              <button
+                type="button"
+                onClick={() => setAdminView('db')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  adminView === 'db'
+                    ? 'bg-background shadow-sm text-emerald-700 dark:text-emerald-400'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Database className="w-3.5 h-3.5" />
+                Veritabanı Gezgini
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminView('panel')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  adminView === 'panel'
+                    ? 'bg-background shadow-sm text-emerald-700 dark:text-emerald-400'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                Klasik Panel
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {adminView === 'db'
+                ? 'Müşteriler ve kullanıcılar gerçek veritabanı tablosu gibi — sütun seç, sırala, düzenle.'
+                : 'Tür & rol ağacı + liste + detay paneli görünümü.'}
+            </p>
+          </div>
+
+          {adminView === 'db' ? (
+            <DataExplorer />
+          ) : (
+          <>
           {/* 3 kolon layout */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Sol: Ağaç */}
@@ -1695,6 +1740,8 @@ export function AdminPanel() {
           <RecentActivity activities={overview?.recentActivity ?? []} />
         </CardContent>
       </Card>
+          </>
+          )}
         </TabsContent>
 
         <TabsContent value="members" className="space-y-4">

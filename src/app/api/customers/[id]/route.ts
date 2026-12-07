@@ -70,7 +70,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const body = await req.json()
   const updateData: Record<string, unknown> = {}
-  const allowed = ['name', 'sector', 'segment', 'source', 'address', 'city', 'country', 'lat', 'lng', 'phone', 'email', 'web', 'taxNumber', 'logo', 'status', 'annualRevenue', 'employeeCount', 'kvkkConsent', 'ownerId', 'customerType']
+  const allowed = ['name', 'sector', 'segment', 'source', 'address', 'city', 'district', 'country', 'lat', 'lng', 'phone', 'email', 'web', 'taxNumber', 'logo', 'status', 'annualRevenue', 'employeeCount', 'kvkkConsent', 'ownerId', 'customerType']
 
   for (const key of allowed) {
     if (key in body) {
