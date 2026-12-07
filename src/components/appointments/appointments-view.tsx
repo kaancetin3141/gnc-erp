@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -75,7 +75,9 @@ const APPT_STATUS = [
 export function AppointmentsView() {
   const qc = useQueryClient()
   const user = useAppStore((s) => s.user)
-  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null)
+  // Seçili işletme — store'da tutulur (multi-provider tenant'lar için; sekmeler arası korunur)
+  const selectedProviderId = useAppStore((s) => s.selectedProviderId)
+  const setSelectedProviderId = useAppStore((s) => s.setSelectedProviderId)
   const [tab, setTab] = useState('appointments')
   const [bookOpen, setBookOpen] = useState(false)
   const [selectedDate, setSelectedDate] = useState(todayLocalISO())
@@ -93,8 +95,15 @@ export function AppointmentsView() {
     queryFn: () => apiGet<{ items: Provider[] }>('/api/appointments/providers'),
   })
   const providers = providersData?.items ?? []
-  const currentProvider = providers[0] // first provider for now
-  const providerId = selectedProviderId || currentProvider?.id
+  // Aktif işletme: store'daki seçim listede varsa o, değilse ilk işletme (ilk yükleme varsayılanı korunur)
+  const providerId = useMemo(
+    () => (selectedProviderId && providers.some((p) => p.id === selectedProviderId) ? selectedProviderId : providers[0]?.id ?? null),
+    [selectedProviderId, providers],
+  )
+  // İlk yüklemede varsayılanı (ilk işletme) store'a yaz; listede olmayan (eski tenant) id varsa düzelt
+  useEffect(() => {
+    if (providerId && selectedProviderId !== providerId) setSelectedProviderId(providerId)
+  }, [providerId, selectedProviderId, setSelectedProviderId])
 
   // Provider detail (staff + services)
   const { data: provider } = useQuery({
@@ -241,6 +250,22 @@ export function AppointmentsView() {
           </p>
         </div>
         <div className="flex gap-2 items-center flex-wrap">
+          {/* İşletme seçici — tenant'ta birden fazla işletme varsa (2. işletme de yönetilebilir) */}
+          {providers.length > 1 && (
+            <div className="flex items-center gap-1.5">
+              <Label className="text-xs text-muted-foreground whitespace-nowrap">İşletme</Label>
+              <Select value={providerId ?? ''} onValueChange={(v) => setSelectedProviderId(v)}>
+                <SelectTrigger className="w-[150px] sm:w-[190px] h-9" aria-label="İşletme seç">
+                  <SelectValue placeholder="İşletme seç" />
+                </SelectTrigger>
+                <SelectContent>
+                  {providers.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {/* Usta/çırak profil bandı — kendi adına yönetir */}
           {!isProviderAdmin && myStaff && (
             <div className="flex items-center gap-2 h-9 px-3 rounded-lg border bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/60">

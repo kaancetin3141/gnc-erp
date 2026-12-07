@@ -11,6 +11,7 @@ import {
   getSiteDashboardData,
   getAppointmentDashboardData,
 } from '@/lib/dashboard-sectors'
+import { getFxToTry } from '@/lib/fx-server'
 
 // GET — ana dashboard metrikleri (hafif, ana ekran için)
 // SEKTÖR BAZLI: tenant adından sektör tespit edilir ve o sektöre
@@ -113,6 +114,12 @@ export async function GET(req: NextRequest) {
   const isCrm = sector === 'crm'
   const visFilter = isCrm ? await getVisibilityFilter(user!) : null
 
+  // Kur tablosu — istek başına TEK SEFERDE alınır ve CRM sorgularıyla
+  // paralel başlatılır (fx-server 1 saatlik in-process cache kullanır;
+  // canlı kur erişilemezse kendi fallback kurlarıyla döner). Döngü içinde
+  // fetch yapılmaz — tüm para dönüşümleri bu tek tablo üzerinden yapılır.
+  const fxPromise = isCrm ? getFxToTry() : null
+
   // Fatura tutarlarını görebilir mi? (müdür/admin evet, depocu hayır)
   const canSeeAmounts =
     user!.permissions.includes('invoices.view') || user!.permissions.includes('erp.manage')
@@ -160,7 +167,7 @@ export async function GET(req: NextRequest) {
         ...dealFilter,
         stage: { notIn: ['kazanıldı', 'kaybedildi'] },
       },
-      select: { value: true },
+      select: { value: true, currency: true },
     }),
     db.deal.findMany({
       where: {
@@ -168,7 +175,7 @@ export async function GET(req: NextRequest) {
         stage: 'kazanıldı',
         updatedAt: { gte: monthStart },
       },
-      select: { value: true },
+      select: { value: true, currency: true },
     }),
     db.task.count({
       where: { ...taskFilter, status: 'acik' },
@@ -216,7 +223,7 @@ export async function GET(req: NextRequest) {
         ...dealFilter,
         stage: { notIn: ['kazanıldı', 'kaybedildi'] },
       },
-      select: { stage: true, value: true },
+      select: { stage: true, value: true, currency: true },
     }),
     db.activity.findMany({
       where: {
@@ -290,6 +297,12 @@ export async function GET(req: NextRequest) {
     })
   }
 
+  const fx = await fxPromise!
+  // Kur dönüşümü — tüm para toplamları TRY bazında (tenant defaultCurrency).
+  // Bilinmeyen para birimi TRY varsayılır (eski davranışla aynı).
+  const toTry = (amount: number, currency: string | null | undefined): number =>
+    amount * (fx.rates[currency || 'TRY'] ?? 1)
+
   // CRM sektörü için paralel sorgular; değilse null döner
   const [
     totalCustomers,
@@ -334,11 +347,11 @@ export async function GET(req: NextRequest) {
     const b = bucketOf(irs.date)
     if (b) b.shipped += 1
   }
-  // Ciro: TRY bazına basit sabit kurlarla toplanır (demo amaçlı sabit kur)
-  const FX_TO_TRY: Record<string, number> = { TRY: 1, USD: 42, EUR: 45, GBP: 52 }
+  // Ciro: fatura tutarları istek başı kur tablosuyla TRY bazına çevrilir
+  // (canlı kur; widget'lar ve trend ile aynı kaynak)
   for (const inv of trendInvoices) {
     const b = bucketOf(inv.issueDate)
-    if (b) b.revenue += inv.total * (FX_TO_TRY[inv.currency] ?? 1)
+    if (b) b.revenue += toTry(inv.total, inv.currency)
   }
   const shipmentsTrend = trendBuckets.map((b) => ({
     label: b.label,
@@ -352,19 +365,19 @@ export async function GET(req: NextRequest) {
   for (const d of pipelineDeals) {
     const cur = stageMap.get(d.stage) ?? { count: 0, totalValue: 0 }
     cur.count += 1
-    cur.totalValue += d.value
+    cur.totalValue += toTry(d.value, d.currency)
     stageMap.set(d.stage, cur)
   }
   const pipelineByStage = Array.from(stageMap.entries()).map(([stage, v]) => ({
     stage, count: v.count, totalValue: v.totalValue,
   }))
 
-  const totalPipelineValue = activeDeals.reduce((s, d) => s + d.value, 0)
+  const totalPipelineValue = activeDeals.reduce((s, d) => s + toTry(d.value, d.currency), 0)
 
   // DASH-1: "Bu Ay Ciro" artık KAZANILAN DEAL'den değil FATURALARDAN hesaplanır.
   // Deal value'su teklif tutarıdır — faturalanmamış/silinmiş/iptal olabilir;
   // ciro = kesilmiş (iptal hariç) fatura toplamıdır. Dövizli faturalar trend
-  // grafiğiyle AYNI sabit kurla TRY'ye çevrilir (iki metrik aynı ekranda
+  // grafiğiyle AYNI kur tablosuyla TRY'ye çevrilir (iki metrik aynı ekranda
   // tutarlı olur).
   const monthInvoices = canSeeAmounts
     ? await db.invoice.findMany({
@@ -377,7 +390,7 @@ export async function GET(req: NextRequest) {
       })
     : []
   const totalRevenueThisMonth = monthInvoices.reduce(
-    (s, inv) => s + inv.total * (FX_TO_TRY[inv.currency] ?? 1),
+    (s, inv) => s + toTry(inv.total, inv.currency),
     0,
   )
 

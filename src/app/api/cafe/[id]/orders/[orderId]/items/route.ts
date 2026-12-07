@@ -50,6 +50,11 @@ export async function POST(
   })
   for (const mi of menuItems) {
     if (mi.category.cafeId !== id) return err('Geçersiz menü kalemi', 400)
+    // STOK DIŞI KONTROLÜ (HATA-3): ana orders POST ile aynı kural —
+    // bayat menü önbelleğinden tükendi ürün mevcut adisyona eklenebilirdi.
+    if (!mi.isAvailable) {
+      return err(`"${mi.name}" şu anda tükendi — sipariş edilemez`, 400)
+    }
   }
   if (menuItems.length !== menuItemIds.length) {
     return err('Bazı menü kalemleri bulunamadı', 400)

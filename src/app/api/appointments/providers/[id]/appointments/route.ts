@@ -109,8 +109,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // Usta/çırak: randevu daima kendi adına — başkasına atanamaz
   if (ctx.myStaffId) staffId = ctx.myStaffId
 
-  // Hizmet süresini al
+  // Hizmet süresini al — SAHİPLİK DOĞRULAMASI ile:
+  // başka bir işletmenin hizmet ID'si gönderilirse fiyat/süre yabancı kayıttan gelirdi
   const service = serviceId ? await db.service.findUnique({ where: { id: serviceId } }) : null
+  if (serviceId && (!service || service.providerId !== id)) {
+    return err('Hizmet bu işletmeye ait değil', 400)
+  }
   const duration = service?.duration || 30
   const startTime = new Date(date)
   const endTime = new Date(startTime.getTime() + duration * 60 * 1000)
@@ -124,15 +128,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // Çakışma kontrolü (aynı personel, aynı zaman aralığı) — force=true ile atlanır
+  // NULL-ENDTIME DÜZELTMESİ: eski sorgu yalnız endTime > startTime olan kayıtları
+  // görürdü; endTime NULL olan geçmiş/legacy kayıtlar sorguda elenir → çakışma gözden
+  // kaçar, çift rezervasyon oluşur. PATCH'teki desen gibi: günü kapsayan geniş aralık
+  // çek + JS'te endTime null ise süre türet.
   if (staffId && !force) {
-    const conflicts = await db.appointment.findMany({
+    const candidates = await db.appointment.findMany({
       where: {
         providerId: id,
         staffId,
         status: { in: ['beklemede', 'onaylandi'] },
-        date: { lt: endTime },
-        endTime: { gt: startTime },
+        OR: [
+          { endTime: { gt: startTime } },
+          { endTime: null, date: { gte: new Date(startTime.getTime() - 24 * 60 * 60_000) } },
+        ],
       },
+    })
+    const conflicts = candidates.filter((c) => {
+      const cStart = new Date(c.date)
+      const cEnd = c.endTime ? new Date(c.endTime) : new Date(cStart.getTime() + 30 * 60_000)
+      return cStart < endTime && startTime < cEnd
     })
     if (conflicts.length > 0) {
       const c = conflicts[0]

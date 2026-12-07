@@ -226,7 +226,10 @@ export function MarketStockView({ marketId }: { marketId: string }) {
                   </TableRow>
                 ) : (
                   filtered.map((b) => {
-                    const isLow = b.product.stock <= 5
+                    // Düşük stok vurgusu filtreyle AYNI kriter: ürünün kendi
+                    // minStock eşiği (sabit 5 değil — minStock=20/stock=10 gibi
+                    // durumlarda filtre "düşük" derken satır boyanmıyordu)
+                    const isLow = b.product.stock <= (b.product.minStock || 0)
                     return (
                       <TableRow key={b.id}>
                         <TableCell>

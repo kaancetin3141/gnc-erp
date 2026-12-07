@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
 import { slugify } from '@/lib/slug'
 import { dateToLocalISO } from '@/lib/format'
+import { timeOffCoversRange, findClosureConflict, timeOffLabel } from '@/lib/appointment-timeoff'
 import {
   type WorkingHours,
   type DaySchedule,
@@ -158,6 +159,37 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     select: { staffId: true, date: true, endTime: true },
   })
 
+  // ── İZİN & TATİL ELEMESİ (id-bazlı rotadan taşındı) ──
+  // ESKİ BUG: bu kontroller yoktu — izinli personelin ve tatil gününün slotları
+  // müşteriye "müsait" gösterilir, seçip onaylayınca book rotasındaki kontrol 409 döndürürdü
+  // ("slot göster ama rezervasyonu reddet" UX'i).
+  const staffTimeOffs = await db.staffTimeOff.findMany({
+    where: {
+      providerId: provider.id,
+      ...(virtualMode || staffIds.length === 0 ? {} : { staffId: { in: staffIds } }),
+    },
+  })
+  const closureDayStart = new Date(dateStr + 'T00:00:00')
+  const closures = await db.providerClosure.findMany({
+    where: {
+      providerId: provider.id,
+      date: {
+        gte: new Date(closureDayStart.getTime() - 24 * 60 * 60_000),
+        lte: new Date(closureDayStart.getTime() + 24 * 60 * 60_000),
+      },
+    },
+  })
+  // Günün tamamı tatilse yanıta etiketle (UI'da gösterilir)
+  const slotClosureHit: { label: string } | null = (() => {
+    const first = allSlots[0]
+    const last = allSlots[allSlots.length - 1]
+    if (!first || !last) return null
+    const probeStart = slotToDateTime(dateStr, first).getTime()
+    const probeEnd = slotToDateTime(dateStr, last).getTime() + serviceDuration * 60_000
+    const hit = findClosureConflict(closures, probeStart, probeEnd)
+    return hit ? { label: timeOffLabel(hit) } : null
+  })()
+
   const slotsWithAvail = allSlots.map((slot) => {
     const slotStartMin = timeToMinutes(slot)
     const slotEndMin = slotStartMin + serviceDuration
@@ -168,17 +200,30 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const slotStart = slotToDateTime(dateStr, slot)
     const slotEnd = new Date(slotStart.getTime() + serviceDuration * 60_000)
 
-    // Sanal mod: işletme tek kaynak — herhangi bir çakışan randevu slotu doldurur
+    // İŞLETME TATİLİ — slot tatil aralığıyla kesişiyorsa müsait değil
+    if (findClosureConflict(closures, slotStart.getTime(), slotEnd.getTime())) {
+      return { time: slot, available: false }
+    }
+
+    // Sanal mod: işletme tek kaynak — herhangi bir çakışan randevu VEYA herhangi bir
+    // personel izni slotu doldurur (sanal modda personel listesi boş olduğundan izin
+    // kontrolü işletme genelinde yapılır)
     if (virtualMode) {
       const conflict = appointments.some((a) => {
         const aEnd = a.endTime ? new Date(a.endTime) : new Date(a.date.getTime() + 30 * 60_000)
         return a.date < slotEnd && slotStart < aEnd
       })
-      return { time: slot, available: !conflict }
+      const anyLeave = staffTimeOffs.some((t) => timeOffCoversRange(t, slotStart.getTime(), slotEnd.getTime()))
+      return { time: slot, available: !conflict && !anyLeave }
     }
 
     let anyAvailable = false
     for (const sId of staffIds) {
+      // İzinli personel bu slot için aday değil
+      const onLeave = staffTimeOffs.some(
+        (t) => t.staffId === sId && timeOffCoversRange(t, slotStart.getTime(), slotEnd.getTime()),
+      )
+      if (onLeave) continue
       const staffAppts = appointments.filter((a) => a.staffId === sId)
       const conflict = staffAppts.some((a) => {
         const aEnd = a.endTime ? new Date(a.endTime) : new Date(a.date.getTime() + 30 * 60_000)
@@ -196,6 +241,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     slots: slotsWithAvail,
     workingHours: daySched,
     dayKey,
+    closure: slotClosureHit,
     serviceDuration,
     slotInterval,
     nextAvailable: slotsWithAvail.find((s) => s.available)?.time ?? null,

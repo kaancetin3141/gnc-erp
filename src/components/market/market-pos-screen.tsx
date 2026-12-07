@@ -1065,7 +1065,7 @@ function ReceiptDialog({
             </div>
             <div className="border-t border-dashed pt-2 text-[10px]">
               <div className="flex justify-between">
-                <span>Ödeme: {sale.paymentMethod === 'cash' ? 'Nakit' : sale.paymentMethod === 'card' ? 'Kart' : 'Karışık'}</span>
+                <span>Ödeme: {sale.paymentMethod === 'cash' ? 'Nakit' : sale.paymentMethod === 'card' ? 'Kart' : sale.paymentMethod === 'veresiye' ? 'Veresiye' : 'Karışık'}</span>
               </div>
               {sale.cashAmount > 0 && (
                 <div className="flex justify-between">

@@ -8,23 +8,95 @@ import { geocodePlace, searchBusinesses, searchBusinessesGoogle } from '@/lib/ma
 import { mockMapsSearch, CITY_COORDS } from '@/lib/maps-mock'
 import type { MapsResult } from '@/types'
 
-// GET — son harita aramaları (geçmiş)
+// GET — harita arama geçmişi
+//   ?id=X   → tek arama + kalıcı sonuç arşivi (resultsJson'dan)
+//   ?limit= → son N arama (arşiv hariç — hafif liste)
 export async function GET(req: NextRequest) {
   const user = await getSession(req)
   const authErr = requireAuth(user)
   if (authErr) return authErr
 
   const url = new URL(req.url)
+  const id = url.searchParams.get('id')
   const limit = parseInt(url.searchParams.get('limit') || '20')
 
+  // Tek arama + arşivlenmiş sonuçlar — geçmişten yeniden yükleme/içe aktarma
+  if (id) {
+    const search = await db.mapsSearch.findFirst({
+      where: { id, tenantId: user!.tenantId },
+      include: { user: { select: { id: true, name: true } } },
+    })
+    if (!search) return err('Arama kaydı bulunamadı', 404)
+
+    let results: MapsResult[] = []
+    try {
+      const parsed = search.resultsJson ? JSON.parse(search.resultsJson) : []
+      if (Array.isArray(parsed)) results = parsed as MapsResult[]
+    } catch {
+      results = []
+    }
+
+    return ok({ search, results })
+  }
+
+  // Liste — resultsJson hariç (payload hafif kalsın)
   const searches = await db.mapsSearch.findMany({
     where: { tenantId: user!.tenantId },
-    include: { user: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      tenantId: true,
+      userId: true,
+      query: true,
+      keywords: true,
+      lang: true,
+      zoom: true,
+      depth: true,
+      withEmail: true,
+      provider: true,
+      city: true,
+      country: true,
+      radius: true,
+      resultCount: true,
+      importedCount: true,
+      createdAt: true,
+      user: { select: { id: true, name: true } },
+    },
     orderBy: { createdAt: 'desc' },
-    take: limit,
+    take: Math.min(100, Math.max(1, limit)),
   })
 
   return ok({ items: searches })
+}
+
+// DELETE — arama geçmişi kaydını sil (repo: geçmiş temizliği)
+export async function DELETE(req: NextRequest) {
+  const user = await getSession(req)
+  const permErr = requirePermission(user, 'maps.search')
+  if (permErr) return permErr
+
+  const url = new URL(req.url)
+  const id = url.searchParams.get('id')
+  if (!id) return err('id gerekli', 400)
+
+  const existing = await db.mapsSearch.findFirst({
+    where: { id, tenantId: user!.tenantId },
+    select: { id: true, query: true, resultCount: true },
+  })
+  if (!existing) return err('Arama kaydı bulunamadı', 404)
+
+  // Lead'ler mapsSearchId ile SetNull ile bağlarını korur; sadece geçmiş kaydı silinir
+  await db.mapsSearch.delete({ where: { id } })
+
+  await writeAuditLog({
+    tenantId: user!.tenantId,
+    actorId: user!.id,
+    action: 'delete',
+    entity: 'maps_search',
+    entityId: id,
+    before: { query: existing.query, resultCount: existing.resultCount },
+  })
+
+  return ok({ deleted: true })
 }
 
 // POST — yeni harita araması (GERÇEK OpenStreetMap verisi + çevrimdışı fallback)

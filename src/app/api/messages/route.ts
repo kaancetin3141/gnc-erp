@@ -144,15 +144,21 @@ export async function GET(req: NextRequest) {
     if (onlyUnread) { where.isRead = false; where.receiverId = user!.id }
   }
 
+  // CRM: Konuşma modunda en SON N mesaj dönmeli — orderBy asc + take,
+  // konuşma limit'i aşınca EN ESKİ N mesajı getiriyor ve yeni mesajlar
+  // hiç görünmüyordu. Bu yüzden desc ile son N alınır, eskiden yeniye
+  // (asc) görüntülenecek şekilde reverse edilir.
+  // unread=1 ayrı bir akıştır (sadece okunmamışlar) — davranışı aynen korunur.
   const messages = await db.message.findMany({
     where,
     include: {
       sender: { select: { id: true, name: true, avatarUrl: true, title: true, role: true } },
       receiver: { select: { id: true, name: true, avatarUrl: true, title: true, role: true } },
     },
-    orderBy: { createdAt: 'asc' },
+    orderBy: { createdAt: onlyUnread ? 'asc' : 'desc' },
     take: limit,
   })
+  if (!onlyUnread) messages.reverse()
   return ok({ items: messages, total: messages.length })
 }
 

@@ -56,17 +56,35 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!site) return err('Site bulunamadı', 404)
   const body = await req.json()
   if (!body.title || !body.description) return err('Başlık ve açıklama gerekli', 400)
+
+  // H-10: residentId doğrulaması — [complaintId] PATCH'teki assignedStaffId
+  // deseniyle aynı; başka sitenin/tenant'ın sakini bu sitenin şikayetine
+  // bağlanamaz (FK herhangi bir resident'ı kabul ederdi)
+  let residentId: string | null = null
+  if (body.residentId) {
+    const resident = await db.resident.findUnique({ where: { id: body.residentId } })
+    if (!resident || resident.siteId !== id) return err('Sakin bu siteye ait değil', 400)
+    residentId = resident.id
+  }
+  // Aynı desen personel için de — başka sitenin personeli atanamasın
+  let assignedStaffId: string | null = null
+  if (body.assignedStaffId) {
+    const staff = await db.siteStaff.findUnique({ where: { id: body.assignedStaffId } })
+    if (!staff || staff.siteId !== id) return err('Personel bu siteye ait değil', 400)
+    assignedStaffId = staff.id
+  }
+
   const complaint = await db.complaint.create({
     data: {
       siteId: id,
-      residentId: body.residentId || null,
+      residentId,
       title: body.title,
       description: body.description,
       category: body.category || 'diger',
       priority: body.priority || 'normal',
       estimatedCost: body.estimatedCost != null && Number(body.estimatedCost) > 0 ? Number(body.estimatedCost) : null,
       dueDate: body.dueDate ? new Date(body.dueDate) : null,
-      assignedStaffId: body.assignedStaffId || null,
+      assignedStaffId,
     },
     include: {
       resident: { select: { name: true, phone: true } },

@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost, apiPatch, qk } from '@/lib/api-client'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { apiGet, apiPost, apiPatch, apiDelete, ApiError, qk } from '@/lib/api-client'
 import { useAppStore } from '@/store/app-store'
 import { hasPermission } from '@/lib/rbac'
 import type { Customer, SessionUser, UserListItem } from '@/types'
@@ -30,6 +30,10 @@ import {
   DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuTrigger, DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
@@ -42,9 +46,9 @@ import {
 import { toast } from 'sonner'
 import {
   Users, Plus, Download, Upload, Search, Filter, Building2, MapPin,
-  Phone, MessageCircle, Eye, ChevronDown, AlertTriangle,
-  Crown, CheckCircle2, UserCheck, Layers, X, RefreshCw,
-  ListFilter, User as UserIcon,
+  Phone, MessageCircle, Eye, ChevronDown, ChevronLeft, ChevronRight,
+  AlertTriangle, Crown, CheckCircle2, UserCheck, Layers, X, RefreshCw,
+  ListFilter, Trash2, User as UserIcon,
 } from 'lucide-react'
 import {
   SECTORS, CITIES, COUNTRIES, SEGMENTS, CUSTOMER_STATUS, CUSTOMER_SOURCES,
@@ -483,6 +487,12 @@ export function CustomerList() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Sayfalama
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  // Silme onayı hedefi
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   // Query parametreleri
   const params = useMemo(() => {
@@ -497,9 +507,10 @@ export function CustomerList() {
     if (ownerId) p.ownerId = ownerId
     if (customerType) p.customerType = customerType
     if (staleOnly) p.stale = 'true'
-    p.limit = '100'
+    p.limit = String(pageSize)
+    p.offset = String((page - 1) * pageSize)
     return p
-  }, [search, sector, city, district, country, segment, status, ownerId, customerType, staleOnly])
+  }, [search, sector, city, district, country, segment, status, ownerId, customerType, staleOnly, page, pageSize])
 
   // Müşteri listesi
   const { data, isLoading, isFetching, refetch } = useQuery({
@@ -518,6 +529,13 @@ export function CustomerList() {
 
   const customers = data?.items ?? []
   const total = data?.total ?? 0
+  const offset = (page - 1) * pageSize
+  const maxPage = Math.max(1, Math.ceil(total / pageSize))
+
+  // Kayıt azalınca (silme vb.) son sayfada boş liste kalmasın
+  useEffect(() => {
+    if (page > maxPage) setPage(maxPage)
+  }, [page, maxPage])
 
   // İstatistikler (mevcut listeye göre değil de global; yine de liste üzerinden hesaplayalım)
   const stats = useMemo(() => {
@@ -531,32 +549,55 @@ export function CustomerList() {
   }, [customers, total])
 
   const canEdit = hasPermission(user as SessionUser | null, 'customers.edit')
+  const canDelete = hasPermission(user as SessionUser | null, 'customers.delete')
   const canExport = hasPermission(user as SessionUser | null, 'export.data')
 
-  // CSV dışa aktarma
-  const handleExport = () => {
-    if (!customers.length) {
-      toast.error('Dışa aktarılacak müşteri yok')
-      return
+  // Müşteri silme (customers.delete izni — API tarafında da aynı izin zorunlu)
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiDelete(`/api/customers/${id}`),
+    onSuccess: () => {
+      toast.success('Müşteri silindi')
+      qc.invalidateQueries({ queryKey: ['customers'] })
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
+      setDeleteTarget(null)
+    },
+    onError: (e: ApiError) => toast.error(e.message || 'Silme başarısız'),
+  })
+
+  // CSV dışa aktarma — aktif filtrelerle eşleşen TÜM kayıtlar (yüksek limitli tek istek)
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const qs = new URLSearchParams({ ...params, limit: '5000', offset: '0' }).toString()
+      const all = (await apiGet<CustomerListResponse>(`/api/customers?${qs}`)).items ?? []
+      if (!all.length) {
+        toast.error('Dışa aktarılacak müşteri yok')
+        return
+      }
+      const rows = all.map((c) => ({
+        Ad: c.name,
+        Sektör: c.sector,
+        Şehir: c.city || '',
+        Segment: getLabel(SEGMENTS, c.segment),
+        Telefon: formatPhone(c.phone),
+        'E-posta': c.email || '',
+        Durum: getLabel(CUSTOMER_STATUS, c.status),
+        Sorumlu: c.owner?.name || '',
+        'Son İletişim': c.lastActivityAt ? formatRelative(c.lastActivityAt) : '',
+      }))
+      const csv = toCSV(rows)
+      downloadFile(csv, `musteriler-${new Date().toISOString().slice(0, 10)}.csv`)
+      toast.success(`${all.length} müşteri dışa aktarıldı`)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Dışa aktarma başarısız'
+      toast.error(msg)
+    } finally {
+      setExporting(false)
     }
-    const rows = customers.map((c) => ({
-      Ad: c.name,
-      Sektör: c.sector,
-      Şehir: c.city || '',
-      Segment: getLabel(SEGMENTS, c.segment),
-      Telefon: formatPhone(c.phone),
-      'E-posta': c.email || '',
-      Durum: getLabel(CUSTOMER_STATUS, c.status),
-      Sorumlu: c.owner?.name || '',
-      'Son İletişim': c.lastActivityAt ? formatRelative(c.lastActivityAt) : '',
-    }))
-    const csv = toCSV(rows)
-    downloadFile(csv, `musteriler-${new Date().toISOString().slice(0, 10)}.csv`)
-    toast.success(`${customers.length} müşteri dışa aktarıldı`)
   }
 
   const handleClearFilters = () => {
-    setSearch(''); setSector(''); setCity(''); setDistrict(''); setCountry(''); setSegment(''); setStatus(''); setOwnerId(''); setCustomerType(''); setStaleOnly(false)
+    setSearch(''); setSector(''); setCity(''); setDistrict(''); setCountry(''); setSegment(''); setStatus(''); setOwnerId(''); setCustomerType(''); setStaleOnly(false); setPage(1)
   }
 
   const activeFilterCount = [search, sector, city, district, country, segment, status, ownerId, customerType].filter(Boolean).length + (staleOnly ? 1 : 0)
@@ -581,7 +622,7 @@ export function CustomerList() {
           <Button
             variant={staleOnly ? 'default' : 'outline'}
             size="sm"
-            onClick={() => setStaleOnly((v) => !v)}
+            onClick={() => { setStaleOnly((v) => !v); setPage(1) }}
             className={staleOnly ? 'bg-amber-600 hover:bg-amber-700' : ''}
           >
             <AlertTriangle className="w-4 h-4 mr-1.5" />
@@ -593,8 +634,8 @@ export function CustomerList() {
             )}
           </Button>
           {canExport && (
-            <Button variant="outline" size="sm" onClick={handleExport}>
-              <Download className="w-4 h-4 mr-1.5" />
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting}>
+              <Download className={cn('w-4 h-4 mr-1.5', exporting && 'animate-pulse')} />
               Dışa Aktar
             </Button>
           )}
@@ -654,7 +695,7 @@ export function CustomerList() {
               Tür:
             </span>
             <button
-              onClick={() => setCustomerType('')}
+              onClick={() => { setCustomerType(''); setPage(1) }}
               className={cn(
                 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
                 customerType === ''
@@ -671,7 +712,7 @@ export function CustomerList() {
               return (
                 <button
                   key={t.value}
-                  onClick={() => setCustomerType(active ? '' : t.value)}
+                  onClick={() => { setCustomerType(active ? '' : t.value); setPage(1) }}
                   className={cn(
                     'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
                     active
@@ -692,13 +733,13 @@ export function CustomerList() {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
                 placeholder="İsim, telefon, e-posta veya vergi no ara..."
                 className="pl-9"
               />
               {search && (
                 <button
-                  onClick={() => setSearch('')}
+                  onClick={() => { setSearch(''); setPage(1) }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-muted rounded"
                 >
                   <X className="w-3.5 h-3.5 text-muted-foreground" />
@@ -743,7 +784,7 @@ export function CustomerList() {
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Sektör</Label>
-                  <Select value={sector || '__none__'} onValueChange={(v) => setSector(v === '__none__' ? '' : v)}>
+                  <Select value={sector || '__none__'} onValueChange={(v) => { setSector(v === '__none__' ? '' : v); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -753,7 +794,7 @@ export function CustomerList() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Şehir</Label>
-                  <Select value={city || '__none__'} onValueChange={(v) => { setCity(v === '__none__' ? '' : v); setDistrict('') }}>
+                  <Select value={city || '__none__'} onValueChange={(v) => { setCity(v === '__none__' ? '' : v); setDistrict(''); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -766,13 +807,13 @@ export function CustomerList() {
                   <Input
                     placeholder="İlçe adı ara..."
                     value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
+                    onChange={(e) => { setDistrict(e.target.value); setPage(1) }}
                     className="h-9"
                   />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Ülke</Label>
-                  <Select value={country || '__none__'} onValueChange={(v) => setCountry(v === '__none__' ? '' : v)}>
+                  <Select value={country || '__none__'} onValueChange={(v) => { setCountry(v === '__none__' ? '' : v); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -782,7 +823,7 @@ export function CustomerList() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Segment</Label>
-                  <Select value={segment || '__none__'} onValueChange={(v) => setSegment(v === '__none__' ? '' : v)}>
+                  <Select value={segment || '__none__'} onValueChange={(v) => { setSegment(v === '__none__' ? '' : v); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -792,7 +833,7 @@ export function CustomerList() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Durum</Label>
-                  <Select value={status || '__none__'} onValueChange={(v) => setStatus(v === '__none__' ? '' : v)}>
+                  <Select value={status || '__none__'} onValueChange={(v) => { setStatus(v === '__none__' ? '' : v); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -802,7 +843,7 @@ export function CustomerList() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Sorumlu</Label>
-                  <Select value={ownerId || '__none__'} onValueChange={(v) => setOwnerId(v === '__none__' ? '' : v)}>
+                  <Select value={ownerId || '__none__'} onValueChange={(v) => { setOwnerId(v === '__none__' ? '' : v); setPage(1) }}>
                     <SelectTrigger className="w-full h-9"><SelectValue placeholder="Tümü" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Tümü</SelectItem>
@@ -1050,6 +1091,17 @@ export function CustomerList() {
                               >
                                 <Layers className="w-4 h-4 mr-2" /> ID Kopyala
                               </DropdownMenuItem>
+                              {canDelete && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => setDeleteTarget(c)}
+                                    className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/40"
+                                  >
+                                    <Trash2 className="w-4 h-4 mr-2" /> Sil
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
@@ -1063,18 +1115,69 @@ export function CustomerList() {
         </CardContent>
       </Card>
 
-      {/* Footer info */}
-      {!isLoading && customers.length > 0 && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+      {/* Sayfalama */}
+      {!isLoading && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>{customers.length} / {total} müşteri gösteriliyor</span>
-          </div>
-          {isFetching && (
-            <span className="flex items-center gap-1.5">
-              <RefreshCw className="w-3 h-3 animate-spin" />
-              Güncelleniyor...
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {total > 0
+                ? `${offset + 1}-${Math.min(offset + customers.length, total)} / Toplam ${total} müşteri`
+                : 'Kayıt bulunamadı'}
             </span>
+            {isFetching && (
+              <span className="flex items-center gap-1.5">
+                <RefreshCw className="w-3 h-3 animate-spin" />
+                Güncelleniyor...
+              </span>
+            )}
+          </div>
+          {total > 0 && (
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline">Sayfa boyutu</span>
+                <Select
+                  value={String(pageSize)}
+                  onValueChange={(v) => { setPageSize(Number(v)); setPage(1) }}
+                >
+                  <SelectTrigger className="h-8 w-[72px]" aria-label="Sayfa başına kayıt sayısı">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  disabled={page <= 1 || isFetching}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Önceki sayfa"
+                  title="Önceki sayfa"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <span className="min-w-[70px] text-center font-medium text-foreground">
+                  {page} / {maxPage}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  disabled={page >= maxPage || isFetching}
+                  onClick={() => setPage((p) => Math.min(maxPage, p + 1))}
+                  aria-label="Sonraki sayfa"
+                  title="Sonraki sayfa"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -1084,6 +1187,31 @@ export function CustomerList() {
 
       {/* Bulk import dialog */}
       <BulkImportDialog open={importOpen} onOpenChange={setImportOpen} />
+
+      {/* Silme onayı */}
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(v) => { if (!v) setDeleteTarget(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Müşteriyi sil?</AlertDialogTitle>
+            <AlertDialogDescription>
+              “{deleteTarget?.name}” ve bu müşteriye bağlı tüm kayıtlar (kişiler, aktiviteler, fırsatlar, görevler ve notlar) kalıcı olarak silinecek. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>İptal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+              disabled={deleteMutation.isPending}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? 'Siliniyor...' : 'Evet, sil'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

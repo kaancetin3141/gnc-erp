@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { CURRENCIES } from '@/lib/constants'
 
 // GET /api/settings — tüm tenant ayarları (key-value)
 export async function GET(req: NextRequest) {
@@ -9,10 +10,16 @@ export async function GET(req: NextRequest) {
   const authErr = requireAuth(user)
   if (authErr) return authErr
 
-  const settings = await db.tenantSetting.findMany({
-    where: { tenantId: user!.tenantId },
-    select: { key: true, value: true, updatedAt: true },
-  })
+  const [settings, tenant] = await Promise.all([
+    db.tenantSetting.findMany({
+      where: { tenantId: user!.tenantId },
+      select: { key: true, value: true, updatedAt: true },
+    }),
+    db.tenant.findUnique({
+      where: { id: user!.tenantId },
+      select: { name: true, country: true, defaultCurrency: true },
+    }),
+  ])
 
   // Defaults
   const defaults: Record<string, string> = {
@@ -24,6 +31,17 @@ export async function GET(req: NextRequest) {
     'notification.taskReminder': 'true',
   }
 
+  // Şirket / para birimi başlangıç değerleri: TenantSetting'de kayıt yoksa
+  // Tenant'tan (iletişim alanları için oturum sahibi kullanıcıdan) doldurulur.
+  // Kayıtlı ayar aşağıda her zaman defaults'ı ezer.
+  if (tenant) {
+    defaults['company_name'] = tenant.name
+    defaults['company_country'] = tenant.country
+    defaults['default_currency'] = tenant.defaultCurrency
+  }
+  defaults['company_email'] = user!.email
+  defaults['company_phone'] = user!.phone ?? ''
+
   const result: Record<string, string> = { ...defaults }
   for (const s of settings) {
     result[s.key] = s.value
@@ -33,6 +51,28 @@ export async function GET(req: NextRequest) {
 }
 
 // PATCH /api/settings — ayar güncelle (body: { key, value })
+
+// Izin verilen anahtarlar
+const allowedKeys = [
+  'automation.enabled',
+  'automation.thresholdDays',
+  'notification.email',
+  'notification.inApp',
+  'notification.staleCustomerAlert',
+  'notification.taskReminder',
+  'notification.taskReminderHours',
+  // Şirket bilgileri (Ayarlar > Şirket sekmesi)
+  'company_name',
+  'company_country',
+  'company_email',
+  'company_phone',
+  // Varsayılan para birimi (Ayarlar > Para Birimi sekmesi)
+  'default_currency',
+]
+
+const VALID_CURRENCIES = CURRENCIES.map((c) => c.code) as readonly string[]
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export async function PATCH(req: NextRequest) {
   const user = await getSession(req)
   const authErr = requireAuth(user)
@@ -42,18 +82,24 @@ export async function PATCH(req: NextRequest) {
   const { key, value } = body as { key?: string; value?: string }
 
   if (!key || value === undefined) return err('key ve value gerekli', 400)
-
-  // Izin verilen anahtarlar
-  const allowedKeys = [
-    'automation.enabled',
-    'automation.thresholdDays',
-    'notification.email',
-    'notification.inApp',
-    'notification.staleCustomerAlert',
-    'notification.taskReminder',
-    'notification.taskReminderHours',
-  ]
   if (!allowedKeys.includes(key)) return err('Geçersiz ayar anahtarı', 400)
+
+  // Normalizasyon + doğrulama (şirket / para birimi anahtarları)
+  let stored = String(value)
+  if (key === 'company_name') {
+    stored = stored.trim()
+    if (stored.length < 2) return err('Şirket adı en az 2 karakter olmalıdır', 400)
+  } else if (key === 'company_country' || key === 'company_phone') {
+    stored = stored.trim()
+  } else if (key === 'company_email') {
+    stored = stored.trim()
+    if (stored && !EMAIL_RE.test(stored)) return err('Geçerli bir e-posta adresi girin', 400)
+  } else if (key === 'default_currency') {
+    stored = stored.trim().toUpperCase()
+    if (!VALID_CURRENCIES.includes(stored)) {
+      return err(`Desteklenmeyen para birimi — geçerli değerler: ${VALID_CURRENCIES.join(', ')}`, 400)
+    }
+  }
 
   const existing = await db.tenantSetting.findUnique({
     where: { tenantId_key: { tenantId: user!.tenantId, key } },
@@ -61,9 +107,19 @@ export async function PATCH(req: NextRequest) {
 
   const setting = await db.tenantSetting.upsert({
     where: { tenantId_key: { tenantId: user!.tenantId, key } },
-    create: { tenantId: user!.tenantId, key, value: String(value) },
-    update: { value: String(value) },
+    create: { tenantId: user!.tenantId, key, value: stored },
+    update: { value: stored },
   })
+
+  // default_currency çift yazım: Tenant.defaultCurrency alanı da güncellenir —
+  // fatura/teklif/sipariş/proforma gibi tüketici kodu Tenant alanını okumaya
+  // devam eder, TenantSetting kaydı ise ayar arayüzünü besler.
+  if (key === 'default_currency') {
+    await db.tenant.update({
+      where: { id: user!.tenantId },
+      data: { defaultCurrency: stored },
+    })
+  }
 
   await writeAuditLog({
     tenantId: user!.tenantId,

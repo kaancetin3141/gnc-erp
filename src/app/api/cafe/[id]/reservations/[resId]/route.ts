@@ -64,6 +64,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (date !== undefined) {
     const d = new Date(date)
     if (isNaN(d.getTime())) return err('Geçerli tarih gerekli', 400)
+    // Geçmişe çekilemez (POST'taki 30 dk tolerans ile aynı kural)
+    if (d.getTime() < Date.now() - 30 * 60 * 1000) {
+      return err('Rezervasyon geçmiş bir zamana alınamaz', 400)
+    }
     data.date = d
   }
   if (durationMin !== undefined) {
@@ -73,10 +77,42 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (tableId) {
       const table = await db.cafeTable.findUnique({ where: { id: tableId } })
       if (!table || table.cafeId !== id) return err('Masa bulunamadı', 404)
+      // Masa değişiyorsa kapasite kontrolü (partySize değişmese bile mevcut kişi sayısıyla)
+      const partyToCheck = data.partySize !== undefined ? (data.partySize as number) : existing.partySize
+      if (table.capacity < partyToCheck) {
+        return err(`Masa kapasitesi (${table.capacity}) kişi sayısından (${partyToCheck}) az`, 400)
+      }
     }
     data.tableId = tableId || null
   }
   if (note !== undefined) data.note = note?.trim() || null
+
+  // ── ÇAKIŞMA KONTROLÜ (PATCH'e eklendi) ──
+  // POST'ta masa+saat aralığı kesişimi kontrol ediliyor ama PATCH'te date/durationMin/
+  // tableId değiştirilebildiğinden aynı masaya çakışan iki aktif rezervasyon yaratılabiliyordu.
+  // Kendisi hariç, aynı masada kesişen aktif rezervasyon var mı?
+  const effectiveTableId = (data.tableId !== undefined ? data.tableId : existing.tableId) as string | null
+  const willBeActive = (data.status !== undefined ? data.status : existing.status) !== 'iptal'
+    && (data.status !== undefined ? data.status : existing.status) !== 'gelmedi'
+  if (effectiveTableId && willBeActive) {
+    const effectiveStart = (data.date !== undefined ? (data.date as Date) : existing.date).getTime()
+    const effectiveDuration = data.durationMin !== undefined ? (data.durationMin as number) : existing.durationMin
+    const effectiveEnd = effectiveStart + effectiveDuration * 60 * 1000
+    const actives = await db.cafeReservation.findMany({
+      where: {
+        cafeId: id,
+        tableId: effectiveTableId,
+        status: { in: ['bekliyor', 'onaylandi'] },
+        id: { not: resId },
+        date: { lt: new Date(effectiveEnd) },
+      },
+    })
+    const clash = actives.find((r) => r.date.getTime() + r.durationMin * 60 * 1000 > effectiveStart)
+    if (clash) {
+      const t = clash.date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      return err(`Bu masada ${t} için ${clash.name} rezervasyonu var`, 409)
+    }
+  }
 
   const updated = await db.cafeReservation.update({
     where: { id: resId },

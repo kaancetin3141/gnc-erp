@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost, apiDelete } from '@/lib/api-client'
+import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,17 +11,19 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { formatCurrency, formatDate } from '@/lib/format'
-import { Plus, Landmark, Wallet, ArrowDownCircle, ArrowUpCircle, Trash2, Scale, Lock, ArrowLeftRight } from 'lucide-react'
+import { formatCurrency, formatDate, toCSV, downloadFile } from '@/lib/format'
+import { Plus, Landmark, Wallet, ArrowDownCircle, ArrowUpCircle, Trash2, Scale, Lock, ArrowLeftRight, Pencil, Archive, Download } from 'lucide-react'
 
 interface CashAccount {
   id: string
   name: string
   type: string // kasa | banka
   currency: string
+  archived: boolean
   initialBalance: number
   income: number
   outcome: number
@@ -44,13 +46,87 @@ interface CashTransaction {
 const INCOME_CATEGORIES = ['satış', 'tahsilat', 'aidat', 'kira geliri', 'diğer']
 const OUTCOME_CATEGORIES = ['gider', 'personel', 'kira', 'fatura', 'malzeme', 'vergi', 'diğer']
 
+// Dönem seçenekleri — özet kartları ve hareket listesi bu döneme göre filtrelenir
+const PERIODS = [
+  { key: 'thisMonth', label: 'Bu Ay', cardLabel: 'Bu Ay' },
+  { key: 'thisWeek', label: 'Bu Hafta', cardLabel: 'Bu Hafta' },
+  { key: 'last30', label: 'Son 30 Gün', cardLabel: 'Son 30 Gün' },
+  { key: 'all', label: 'Tümü', cardLabel: 'Tüm Dönem' },
+] as const
+type PeriodKey = typeof PERIODS[number]['key']
+
+// Otomatik oluşturulan hareketlerin kaynak etiketleri (CSV dışa aktarma)
+const REF_TYPE_LABELS: Record<string, string> = {
+  manual: 'Manuel',
+  transfer: 'Transfer',
+  expense: 'Gider (oto)',
+  invoice: 'Fatura (oto)',
+  invoice_cancel: 'Fatura İptali (oto)',
+  market_sale: 'POS Satış (oto)',
+  market_return: 'POS İade (oto)',
+  purchase: 'Satın Alma (oto)',
+  purchase_item: 'Satın Alma (oto)',
+  stock_count: 'Stok Sayımı (oto)',
+  cafe_payment: 'Kafe Ödemesi (oto)',
+  cafe_payment_refund: 'Kafe İade (oto)',
+  irsaliye: 'İrsaliye (oto)',
+}
+
+function toISODate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function startOfWeek(d: Date): Date {
+  const x = new Date(d)
+  const day = (x.getDay() + 6) % 7 // Pazartesi=0
+  x.setDate(x.getDate() - day)
+  x.setHours(0, 0, 0, 0)
+  return x
+}
+
+function addDays(d: Date, n: number): Date {
+  const x = new Date(d)
+  x.setDate(x.getDate() + n)
+  return x
+}
+
+function periodRange(key: PeriodKey): { start?: string; end?: string } {
+  const now = new Date()
+  if (key === 'thisMonth') {
+    return {
+      start: toISODate(new Date(now.getFullYear(), now.getMonth(), 1)),
+      end: toISODate(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    }
+  }
+  if (key === 'thisWeek') {
+    const ws = startOfWeek(now)
+    return { start: toISODate(ws), end: toISODate(addDays(ws, 6)) }
+  }
+  if (key === 'last30') {
+    return { start: toISODate(new Date(now.getTime() - 29 * 86_400_000)), end: toISODate(now) }
+  }
+  return {}
+}
+
 export function CashTab() {
   const qc = useQueryClient()
+  const [periodKey, setPeriodKey] = useState<PeriodKey>('thisMonth')
   const [txTypeFilter, setTxTypeFilter] = useState('all')
   const [accountFilter, setAccountFilter] = useState('all')
   const [txOpen, setTxOpen] = useState(false)
   const [accOpen, setAccOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+
+  // Hesap düzenle / arşivle / sil + hareket silme onayları
+  const [accEditOpen, setAccEditOpen] = useState(false)
+  const [accEditItem, setAccEditItem] = useState<CashAccount | null>(null)
+  const [accEditForm, setAccEditForm] = useState({ name: '', type: 'kasa', currency: 'TRY' })
+  const [accArchiveItem, setAccArchiveItem] = useState<CashAccount | null>(null)
+  const [accDeleteItem, setAccDeleteItem] = useState<CashAccount | null>(null)
+  const [txDeleteItem, setTxDeleteItem] = useState<CashTransaction | null>(null)
 
   const [accForm, setAccForm] = useState({ name: '', type: 'kasa', initialBalance: '' })
   const [txForm, setTxForm] = useState({ accountId: '', type: 'gelir', category: 'tahsilat', amount: '', description: '', date: '' })
@@ -62,12 +138,21 @@ export function CashTab() {
     queryFn: () => apiGet<{ items: CashAccount[]; totalBalance: number }>('/api/cash/accounts'),
   })
 
+  const activePeriod = PERIODS.find((p) => p.key === periodKey) ?? PERIODS[0]
+  const period = periodRange(periodKey)
+
   const { data: txData, isLoading: txLoading } = useQuery({
-    queryKey: ['cash-transactions', txTypeFilter, accountFilter],
-    queryFn: () =>
-      apiGet<{ items: CashTransaction[]; summary: { income: number; outcome: number; net: number } }>(
-        `/api/cash/transactions?type=${txTypeFilter}&accountId=${accountFilter === 'all' ? '' : accountFilter}`,
-      ),
+    queryKey: ['cash-transactions', txTypeFilter, accountFilter, periodKey],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      params.set('type', txTypeFilter)
+      params.set('accountId', accountFilter === 'all' ? '' : accountFilter)
+      if (period.start) params.set('startDate', period.start)
+      if (period.end) params.set('endDate', period.end)
+      return apiGet<{ items: CashTransaction[]; summary: { income: number; outcome: number; net: number } }>(
+        `/api/cash/transactions?${params.toString()}`,
+      )
+    },
   })
 
   const accounts = accData?.items ?? []
@@ -147,11 +232,74 @@ export function CashTab() {
     }
   }
 
-  async function deleteTransaction(tx: CashTransaction) {
-    if (!confirm('Hareket silinsin mi?')) return
-    setBusy(tx.id)
+  function openAccEdit(a: CashAccount) {
+    setAccEditItem(a)
+    setAccEditForm({ name: a.name, type: a.type, currency: a.currency || 'TRY' })
+    setAccEditOpen(true)
+  }
+
+  async function saveAccEdit() {
+    if (!accEditItem) return
+    if (!accEditForm.name.trim()) return toast.error('Hesap adı gerekli')
+    setBusy('accEdit')
     try {
-      await apiDelete(`/api/cash/transactions/${tx.id}`)
+      await apiPatch(`/api/cash/accounts/${accEditItem.id}`, {
+        name: accEditForm.name,
+        type: accEditForm.type,
+        currency: accEditForm.currency,
+      })
+      toast.success('Hesap güncellendi')
+      setAccEditOpen(false)
+      setAccEditItem(null)
+      qc.invalidateQueries({ queryKey: ['cash-accounts'] })
+      qc.invalidateQueries({ queryKey: ['cash-transactions'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function archiveAccount() {
+    if (!accArchiveItem) return
+    setBusy('accArchive')
+    try {
+      await apiPatch(`/api/cash/accounts/${accArchiveItem.id}`, { archived: true })
+      toast.success('Hesap arşivlendi', { description: 'Arşivlenen hesaplar listede görünmez, hareketleri kayıtlı kalır.' })
+      qc.invalidateQueries({ queryKey: ['cash-accounts'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Arşivlenemedi')
+    } finally {
+      setBusy(null)
+      setAccArchiveItem(null)
+    }
+  }
+
+  async function deleteAccount() {
+    if (!accDeleteItem) return
+    setBusy('accDelete')
+    try {
+      const res = await apiDelete<{ deleted?: boolean; archived?: boolean; message?: string }>(`/api/cash/accounts/${accDeleteItem.id}`)
+      if (res.archived) {
+        toast.warning(res.message ?? 'Hareketi olan hesap silinemedi, arşivlendi')
+      } else {
+        toast.success('Hesap silindi')
+      }
+      qc.invalidateQueries({ queryKey: ['cash-accounts'] })
+      qc.invalidateQueries({ queryKey: ['cash-transactions'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Silinemedi')
+    } finally {
+      setBusy(null)
+      setAccDeleteItem(null)
+    }
+  }
+
+  async function deleteTransaction() {
+    if (!txDeleteItem) return
+    setBusy(txDeleteItem.id)
+    try {
+      await apiDelete(`/api/cash/transactions/${txDeleteItem.id}`)
       toast.success('Hareket silindi')
       qc.invalidateQueries({ queryKey: ['cash-transactions'] })
       qc.invalidateQueries({ queryKey: ['cash-accounts'] })
@@ -159,7 +307,22 @@ export function CashTab() {
       toast.error(e instanceof Error ? e.message : 'Silinemedi')
     } finally {
       setBusy(null)
+      setTxDeleteItem(null)
     }
+  }
+
+  function handleExportTxs() {
+    const rows = txs.map((t) => ({
+      'Tarih': formatDate(t.date),
+      'Tip': t.type === 'gelir' ? 'Gelir' : 'Gider',
+      'Kategori': t.category ?? '',
+      'Açıklama': t.description,
+      'Hesap': t.account.name,
+      'Tutar': t.amount,
+      'Kaynak': REF_TYPE_LABELS[t.refType ?? 'manual'] ?? t.refType ?? 'Manuel',
+    }))
+    downloadFile(toCSV(rows), 'kasa-hareketleri.csv')
+    toast.success('Kasa hareketleri dışa aktarıldı')
   }
 
   function openTx(type: 'gelir' | 'gider') {
@@ -184,7 +347,7 @@ export function CashTab() {
         <Card className="shadow-soft">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-              <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-600" /> Dönem Geliri
+              <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-600" /> {activePeriod.cardLabel} Geliri
             </div>
             <div className="text-2xl font-bold text-emerald-600">{txLoading ? '…' : formatCurrency(txData?.summary.income ?? 0)}</div>
           </CardContent>
@@ -192,7 +355,7 @@ export function CashTab() {
         <Card className="shadow-soft">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-              <ArrowUpCircle className="w-3.5 h-3.5 text-rose-600" /> Dönem Gideri
+              <ArrowUpCircle className="w-3.5 h-3.5 text-rose-600" /> {activePeriod.cardLabel} Gideri
             </div>
             <div className="text-2xl font-bold text-rose-600">{txLoading ? '…' : formatCurrency(txData?.summary.outcome ?? 0)}</div>
           </CardContent>
@@ -221,8 +384,19 @@ export function CashTab() {
               <Card key={a.id} className="shadow-soft">
                 <CardContent className="p-4">
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-                    {a.type === 'banka' ? <Landmark className="w-3.5 h-3.5" /> : <Wallet className="w-3.5 h-3.5" />}
-                    <span className="truncate font-medium">{a.name}</span>
+                    {a.type === 'banka' ? <Landmark className="w-3.5 h-3.5 shrink-0" /> : <Wallet className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="truncate font-medium flex-1" title={a.name}>{a.name}</span>
+                    <div className="flex gap-0.5 shrink-0">
+                      <Button variant="ghost" size="icon" className="h-6 w-6" title="Hesabı düzenle" onClick={() => openAccEdit(a)}>
+                        <Pencil className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-6 w-6" title="Hesabı arşivle" onClick={() => setAccArchiveItem(a)}>
+                        <Archive className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-6 w-6 text-rose-500 hover:text-rose-600" title="Hesabı sil" onClick={() => setAccDeleteItem(a)}>
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
                   </div>
                   <div className="text-lg font-bold">{formatCurrency(a.balance)}</div>
                   <div className="flex gap-2 text-[10px] text-muted-foreground mt-1">
@@ -240,7 +414,15 @@ export function CashTab() {
       <Card className="shadow-soft">
         <CardContent className="p-0">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-3 border-b border-border">
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
+              <Select value={periodKey} onValueChange={(v) => setPeriodKey(v as PeriodKey)}>
+                <SelectTrigger className="w-32 h-8 text-xs" aria-label="Dönem">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PERIODS.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <Select value={txTypeFilter} onValueChange={setTxTypeFilter}>
                 <SelectTrigger className="w-32 h-8 text-xs">
                   <SelectValue />
@@ -262,6 +444,9 @@ export function CashTab() {
               </Select>
             </div>
             <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={handleExportTxs} disabled={txs.length === 0} title="Hareketleri CSV olarak indir">
+                <Download className="w-3.5 h-3.5 mr-1" /> CSV
+              </Button>
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setTrOpen(true)} disabled={accounts.length < 2} title={accounts.length < 2 ? 'Transfer için en az 2 hesap gerekli' : 'Hesaplar arası transfer'}>
                 <ArrowLeftRight className="w-3.5 h-3.5 mr-1" /> Transfer
               </Button>
@@ -279,7 +464,7 @@ export function CashTab() {
           ) : txs.length === 0 ? (
             <div className="p-10 text-center text-sm text-muted-foreground">
               <Wallet className="w-10 h-10 mx-auto mb-3 opacity-30" />
-              Henüz kasa hareketi yok.
+              Seçili dönemde kasa hareketi yok.
             </div>
           ) : (
             <div className="max-h-[420px] overflow-y-auto custom-scroll">
@@ -325,7 +510,7 @@ export function CashTab() {
                       </TableCell>
                       <TableCell>
                         {(!t.refType || t.refType === 'manual' || t.refType === 'transfer') && (
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-rose-500" disabled={busy === t.id} onClick={() => deleteTransaction(t)}>
+                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-rose-500" title="Hareketi sil" onClick={() => setTxDeleteItem(t)}>
                             <Trash2 className="w-3 h-3" />
                           </Button>
                         )}
@@ -371,6 +556,51 @@ export function CashTab() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setAccOpen(false)}>Vazgeç</Button>
             <Button onClick={createAccount} disabled={busy === 'acc'}>{busy === 'acc' ? 'Açılıyor…' : 'Hesap Aç'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* HESAP DÜZENLE */}
+      <Dialog open={accEditOpen} onOpenChange={(v) => { setAccEditOpen(v); if (!v) setAccEditItem(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Hesabı Düzenle</DialogTitle>
+            <DialogDescription>Hesap adını, tipini ve para birimini güncelleyin.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Hesap Adı *</Label>
+              <Input value={accEditForm.name} onChange={(e) => setAccEditForm({ ...accEditForm, name: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Tip</Label>
+                <Select value={accEditForm.type} onValueChange={(v) => setAccEditForm({ ...accEditForm, type: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="kasa">Kasa</SelectItem>
+                    <SelectItem value="banka">Banka</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Para Birimi</Label>
+                <Select value={accEditForm.currency} onValueChange={(v) => setAccEditForm({ ...accEditForm, currency: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="TRY">₺ TRY</SelectItem>
+                    <SelectItem value="USD">$ USD</SelectItem>
+                    <SelectItem value="EUR">€ EUR</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setAccEditOpen(false); setAccEditItem(null) }}>Vazgeç</Button>
+            <Button onClick={saveAccEdit} disabled={busy === 'accEdit'}>
+              {busy === 'accEdit' ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -490,6 +720,62 @@ export function CashTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* HESAP ARŞİVLEME ONAYI */}
+      <AlertDialog open={!!accArchiveItem} onOpenChange={(v) => { if (!v) setAccArchiveItem(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hesap arşivlensin mi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &quot;{accArchiveItem?.name}&quot; arşivlenecek ve hesap listesinde artık görünmeyecek. Hesabın geçmiş hareketleri kayıtlı kalır.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction onClick={archiveAccount} disabled={busy === 'accArchive'}>
+              Arşivle
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* HESAP SİLME ONAYI */}
+      <AlertDialog open={!!accDeleteItem} onOpenChange={(v) => { if (!v) setAccDeleteItem(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hesap silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &quot;{accDeleteItem?.name}&quot; silinecek. Hareketi olan hesaplar silinemez; bunun yerine otomatik olarak arşivlenir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={deleteAccount} disabled={busy === 'accDelete'}>
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* HAREKET SİLME ONAYI */}
+      <AlertDialog open={!!txDeleteItem} onOpenChange={(v) => { if (!v) setTxDeleteItem(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hareket silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &quot;{txDeleteItem?.description}&quot; ({formatCurrency(txDeleteItem?.amount ?? 0)}) silinecek.
+              {txDeleteItem?.refType === 'transfer' && ' Transferin iki hesaptaki hareketleri birlikte silinir.'}
+              {' '}Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={deleteTransaction} disabled={busy === txDeleteItem?.id}>
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

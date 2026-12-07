@@ -464,7 +464,7 @@ export function SiteDashboard({ data }: { data: SiteDashboardData }) {
       label: 'Tahsilat Oranı',
       value: `%${s.collectionRate.toFixed(0)}`,
       numericValue: s.collectionRate,
-      sub: `Bu yıl ${formatCurrency(s.collectedThisMonth)} tahsil edildi`,
+      sub: `Bu ay ${formatCurrency(s.collectedThisMonth)} tahsil edildi`,
       icon: TrendingUp,
       color: 'from-emerald-500 to-teal-600',
       onClick: () => setView('site'),

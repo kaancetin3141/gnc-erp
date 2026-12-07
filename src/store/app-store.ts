@@ -63,6 +63,10 @@ interface AppState {
   selectedMarketId: string | null
   setSelectedMarketId: (id: string | null) => void
 
+  // Randevu — seçili işletme (multi-provider tenant'lar için)
+  selectedProviderId: string | null
+  setSelectedProviderId: (id: string | null) => void
+
   // Site Yönetimi — seçili site (multi-site tenant'lar için)
   selectedSiteId: string | null
   setSelectedSiteId: (id: string | null) => void
@@ -113,6 +117,9 @@ export const useAppStore = create<AppState>()(
       selectedMarketId: null,
       setSelectedMarketId: (id) => set({ selectedMarketId: id }),
 
+      selectedProviderId: null,
+      setSelectedProviderId: (id) => set({ selectedProviderId: id }),
+
       selectedSiteId: null,
       setSelectedSiteId: (id) => set({ selectedSiteId: id }),
 
@@ -134,6 +141,7 @@ export const useAppStore = create<AppState>()(
         sidebarCollapsed: s.sidebarCollapsed,
         selectedCafeId: s.selectedCafeId,
         selectedMarketId: s.selectedMarketId,
+        selectedProviderId: s.selectedProviderId,
         selectedSiteId: s.selectedSiteId,
         residentSession: s.residentSession,
       }),

@@ -277,7 +277,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           // SUPERADMIN: fatura teklifin tenantına ait olmalı (çapraz-tenant tutarlılığı)
           tenantId: existing.tenantId,
           customerId: updated.customerId,
-          quoteId: id, // teklif↔fatura bağı — mükerrer üretimi kalıcı engeller
+          // NOT: teklif↔fatura bağı şemada Quote.invoiceId üzerinden kurulur
+          // (Invoice üzerinde quoteId alanı yoktur); bağ aşağıda update ile atılır.
           number,
           status: 'odeme_bekliyor',
           subtotal: updated.subtotal,

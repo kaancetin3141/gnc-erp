@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
-import { getSession, requirePermission, ok, err } from '@/lib/api-utils'
+import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { notifyCafe } from '@/lib/cafe-realtime'
 
@@ -17,6 +17,12 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; orderId: string; itemId: string }> },
 ) {
   const user = await getSession(req)
+  // HATA-10: oturum kontrolü — requireAuth yoksa oturumsuz istekte aşağıdaki
+  // user!.tenantId erişimi null patlar (TypeError → 500). Diğer cafe route'ları
+  // ile aynı desen: oturum yoksa düzgün 401 döner.
+  const authErr = requireAuth(user)
+  if (authErr) return authErr
+
   const { id, orderId, itemId } = await params
   const cafe = await db.cafe.findUnique({ where: { id } })
   if (!cafe || cafe.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Kafe bulunamadı', 404)
@@ -63,21 +69,17 @@ export async function PATCH(
   })
 
   // Siparişin tüm kalemleri 'hazir' mi? -> order.status='hazir'
+  // (tümü 'servis_edildi' olmuşsa da 'hazir' kalır — ödeme beklenir;
+  // eski iki dal aynı sonucu üretiyordu, tekilleştirildi)
   if (status === 'hazir') {
     const allItems = await db.cafeOrderItem.findMany({
       where: { orderId },
-      select: { id: true, status: true },
+      select: { status: true },
     })
-    const allReady = allItems.every((i) => i.status === 'hazir' || i.status === 'servis_edildi')
-    const anyActive = allItems.some((i) => i.status !== 'servis_edildi')
-    if (allReady && anyActive) {
-      await db.cafeOrder.update({
-        where: { id: orderId },
-        data: { status: 'hazir' },
-      })
-    } else if (allReady && !anyActive) {
-      // Tümü servis edildi — sipariş hazır/tamamlandı durumunda kalır,
-      // ödeme beklenir.
+    const allReady =
+      allItems.length > 0 &&
+      allItems.every((i) => i.status === 'hazir' || i.status === 'servis_edildi')
+    if (allReady) {
       await db.cafeOrder.update({
         where: { id: orderId },
         data: { status: 'hazir' },
@@ -85,8 +87,10 @@ export async function PATCH(
     }
   }
 
-  // En az bir kalem hazırlanmaya başlandıysa sipariş 'hazirlaniyor'
-  if (status === 'hazirlaniyor' && order.status === 'acik') {
+  // Kalem hazırlanmaya alındıysa sipariş 'hazirlaniyor'a düşer —
+  // order 'hazir' iken bir kalem yeniden hazırlanmaya alınırsa 'hazir'
+  // görünmesi yanıltıcıdır (mutfak/bar hâlâ çalışıyor).
+  if (status === 'hazirlaniyor' && (order.status === 'acik' || order.status === 'hazir')) {
     await db.cafeOrder.update({
       where: { id: orderId },
       data: { status: 'hazirlaniyor' },

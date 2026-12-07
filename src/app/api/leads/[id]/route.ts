@@ -5,6 +5,7 @@ import {
   canAccessResource, safeJsonParse,
 } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { normalizeSector } from '@/lib/sector-normalize'
 
 // GET — lead detayı
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -105,7 +106,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         data: {
           tenantId: user!.tenantId,
           name: existing.name,
-          sector: existing.category || 'Diğer',
+          sector: normalizeSector(existing.category),
           segment: 'potansiyel',
           ownerId: existing.ownerId,
           source: 'google_maps',
@@ -175,4 +176,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     ...updated,
     notes: safeJsonParse<unknown[]>(updated.notes, []),
   })
+}
+
+// DELETE — lead sil
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getSession(req)
+  const permErr = requirePermission(user, 'leads.edit')
+  if (permErr) return permErr
+
+  const { id } = await params
+  const existing = await db.lead.findUnique({ where: { id } })
+  if (!existing) return err('Lead bulunamadı', 404)
+  if (existing.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Erişim reddedildi', 403)
+
+  const canAccess = await canAccessResource(user!, existing.ownerId)
+  if (!canAccess) return err('Bu leadı silme yetkiniz yok', 403)
+
+  // İş kuralı: müşteriye dönüştürülmüş lead silinemez — müşteri bağlantısı
+  // ve dönüşüm geçmişi korunur (Prisma enum değeri: 'donustu')
+  if (existing.status === 'donustu') {
+    return err('Dönüştürülmüş potansiyel müşteri silinemez', 409)
+  }
+
+  // Aktiviteler leadId üzerinden onDelete: Cascade ile birlikte silinir
+  await db.lead.delete({ where: { id } })
+
+  await writeAuditLog({
+    tenantId: user!.tenantId,
+    actorId: user!.id,
+    action: 'delete',
+    entity: 'lead',
+    entityId: id,
+    before: { ...existing, notes: safeJsonParse<unknown[]>(existing.notes, []) },
+  })
+
+  return ok({ success: true })
 }

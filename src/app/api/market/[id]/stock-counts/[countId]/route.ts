@@ -82,6 +82,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const sc = await checkCount(id, countId, user!.tenantId)
   if (!sc) return err('Sayım bulunamadı', 404)
   if (sc.status === 'tamamlandi') return err('Sayım zaten tamamlanmış', 400)
+  // İptal edilmiş sayım da finalize edilemez — farklar stoğa işlenmezdi
+  if (sc.status === 'iptal') return err('İptal edilmiş sayım tamamlanamaz', 400)
 
   const body = await req.json()
   const { action } = body as { action?: string }
@@ -100,10 +102,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const diff = item.countedQty - item.expectedQty
       if (diff === 0) continue
 
-      // Stok düzelt
+      // Stok düzelt — FARKLA (increment), mutlak değerle DEĞİL:
+      // expectedQty sayım açılışındaki anlık görüntüdür; taslak beklerken yapılan
+      // satış/mal kabul hareketleri mutlak set ile silinirdi (hayalet stok doğardı).
+      // increment: mevcut stok + (sayılan - beklenen) → sayım sonrası stok = sayılan
+      // + sayım sırasında olan hareketler.
       await tx.product.update({
         where: { id: item.productId },
-        data: { stock: item.countedQty },
+        data: { stock: { increment: diff } },
       })
 
       await tx.stockMovement.create({

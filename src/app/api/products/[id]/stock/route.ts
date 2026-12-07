@@ -69,6 +69,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let newStock = beforeStock
 
   if (type === 'giris') {
+    // Negatif "giriş" stoğu gizlice DÜŞÜRÜR (gizli çıkış) — giriş daima pozitif olmalı
+    if (!Number.isFinite(rounded) || rounded <= 0) {
+      return err('Giriş miktarı pozitif olmalı', 400)
+    }
     newStock = beforeStock + rounded
   } else if (type === 'cikis') {
     if (rounded <= 0) {

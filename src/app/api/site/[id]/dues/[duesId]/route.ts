@@ -37,53 +37,71 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     notes?: string
   }
 
-  const updateData: Record<string, unknown> = {}
+  if (status !== undefined && !['odenmedi', 'odendi', 'gecikti'].includes(status)) {
+    return err('Geçersiz durum', 400)
+  }
 
-  // KISMİ ÖDEME DESTEĞİ (S7): ödenen tutar borcu kapatmıyorsa kayıt
-  // 'odendi' OLMAZ — 'odenmedi'/'gecikti' kalır ve paidAmount birikir.
-  // Toplam borç = aidat + gecikme zammı.
-  const totalDue = existing.amount + (existing.lateFee || 0)
+  // H-14: read-then-write ATOMİK olarak transaction içinde yapılır —
+  // eşzamanlı isteklerde fazla ödeme yazılması veya durum yarışı engellenir.
+  // fresh kayıt, transaction içindeki güncel değerden hesaplanır.
+  const outcome = await db.$transaction(async (tx) => {
+    const fresh = await tx.dues.findUnique({ where: { id: duesId } })
+    if (!fresh) return null
 
-  if (status !== undefined) {
-    if (!['odenmedi', 'odendi', 'gecikti'].includes(status)) {
-      return err('Geçersiz durum', 400)
-    }
-    if (status === 'odendi') {
-      // Ödenen tutar (MUTLAK toplam — UI bu semantiği kullanır):
-      // gönderilen değer yoksa/eksikse kalan borç kadar ödeme sayılır.
-      const incoming = paidAmount !== undefined ? parseFloat(String(paidAmount)) || 0 : NaN
-      const newPaid = isNaN(incoming) ? totalDue : incoming
-      if (newPaid + 0.01 < totalDue) {
-        // Kısmi ödeme — durum 'odendi' OLAMAZ
-        updateData.paidAmount = round2(newPaid)
-        updateData.status = existing.status === 'gecikti' ? 'gecikti' : 'odenmedi'
-        updateData.notes = notes !== undefined ? notes : existing.notes
-        const updated = await db.dues.update({ where: { id: duesId }, data: updateData })
-        return ok({
-          ...updated,
-          _partial: true,
-          _message: `Kısmi ödeme kaydedildi (${round2(newPaid).toFixed(2)} / ${totalDue.toFixed(2)} ₺) — borç kapanmadığı için 'ödendi' işaretlenmedi`,
-        })
-      }
-      updateData.status = 'odendi'
-      updateData.paidDate = paidDate ? new Date(paidDate) : new Date()
-      updateData.paidAmount = round2(newPaid)
-      if (paymentMethod) updateData.paymentMethod = paymentMethod
-    } else {
-      // Geri alma ('odenmidi'/'gecikti' set edilirse): ödeme bilgisi sıfırlanır
-      updateData.status = status
-      if (status !== 'odendi') {
-        updateData.paidAmount = paidAmount !== undefined ? parseFloat(String(paidAmount)) || 0 : 0
+    // KISMİ ÖDEME DESTEĞİ (S7): ödenen tutar borcu kapatmıyorsa kayıt
+    // 'odendi' OLMAZ — 'odenmedi'/'gecikti' kalır.
+    // paidAmount = MUTLAK toplam ödenen (birikimli DEĞİL — UI bu semantiği
+    // kullanır). Toplam borç = aidat + gecikme zammı.
+    const totalDue = fresh.amount + (fresh.lateFee || 0)
+
+    // H-14 CLAMP: toplam borçtan fazlası kaydedilmez — 'odendi' + fazla
+    // paidAmount gönderilirse fazla ödeme birikmez, totalDue'ya sıkıştırılır.
+    const clampPaid = (v: number) => round2(Math.min(Math.max(v, 0), totalDue))
+
+    const updateData: Record<string, unknown> = {}
+
+    if (status !== undefined) {
+      if (status === 'odendi') {
+        // Ödenen tutar (MUTLAK toplam): gönderilen değer yoksa/eksikse kalan
+        // borç kadar ödeme sayılır.
+        const incoming = paidAmount !== undefined ? parseFloat(String(paidAmount)) || 0 : NaN
+        const newPaid = clampPaid(isNaN(incoming) ? totalDue : incoming)
+        if (newPaid + 0.01 < totalDue) {
+          // Kısmi ödeme — durum 'odendi' OLAMAZ
+          const updated = await tx.dues.update({
+            where: { id: duesId },
+            data: {
+              paidAmount: newPaid,
+              status: fresh.status === 'gecikti' ? 'gecikti' : 'odenmedi',
+              // Kısmi ödemede de yöntem kaydedilsin (makbuz/ekstre için)
+              ...(paymentMethod ? { paymentMethod } : {}),
+              notes: notes !== undefined ? notes : fresh.notes,
+            },
+          })
+          return { kind: 'partial' as const, updated, newPaid, totalDue }
+        }
+        updateData.status = 'odendi'
+        updateData.paidDate = paidDate ? new Date(paidDate) : new Date()
+        updateData.paidAmount = newPaid
+        if (paymentMethod) updateData.paymentMethod = paymentMethod
+      } else {
+        // Geri alma ('odenmedi'/'gecikti' set edilirse): ödeme bilgisi sıfırlanır
+        updateData.status = status
+        updateData.paidAmount =
+          paidAmount !== undefined ? clampPaid(parseFloat(String(paidAmount)) || 0) : 0
         updateData.paidDate = null
       }
+    } else if (paidAmount !== undefined) {
+      // Sadece tutar güncellemesi — aynı clamp uygulanır
+      updateData.paidAmount = clampPaid(parseFloat(String(paidAmount)) || 0)
     }
-  } else if (paidAmount !== undefined) {
-    // Sadece tutar güncellemesi
-    updateData.paidAmount = parseFloat(String(paidAmount)) || 0
-  }
-  if (notes !== undefined) updateData.notes = notes
+    if (notes !== undefined) updateData.notes = notes
 
-  const updated = await db.dues.update({ where: { id: duesId }, data: updateData })
+    const updated = await tx.dues.update({ where: { id: duesId }, data: updateData })
+    return { kind: 'full' as const, updated }
+  })
+
+  if (!outcome) return err('Aidat bulunamadı', 404)
 
   await writeAuditLog({
     tenantId: user!.tenantId,
@@ -92,10 +110,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     entity: 'dues',
     entityId: duesId,
     before: { status: existing.status, paidAmount: existing.paidAmount },
-    after: { status: updated.status, paidAmount: updated.paidAmount },
+    after: { status: outcome.updated.status, paidAmount: outcome.updated.paidAmount },
   })
 
-  return ok(updated)
+  if (outcome.kind === 'partial') {
+    return ok({
+      ...outcome.updated,
+      _partial: true,
+      _message: `Kısmi ödeme kaydedildi (${outcome.newPaid.toFixed(2)} / ${outcome.totalDue.toFixed(2)} ₺) — borç kapanmadığı için 'ödendi' işaretlenmedi`,
+    })
+  }
+
+  return ok(outcome.updated)
 }
 
 // DELETE — aidat sil (sadece bu sitenin aidatı, yetkili kullanıcı)

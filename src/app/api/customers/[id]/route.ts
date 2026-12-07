@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, canAccessResource, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { normalizePhone } from '@/lib/format'
+import { normalizeSector } from '@/lib/sector-normalize'
 
 // GET — müşteri detayı (360)
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -89,6 +90,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           if (v.length > 2_700_000) return err('Logo çok büyük (maks 2MB)', 413)
           updateData[key] = v
         }
+      } else if (key === 'sector') {
+        // Sektör normalizasyonu — kanonik SECTORS dışı değer engellenir
+        updateData[key] = normalizeSector(body[key])
       } else if (key === 'customerType') {
         const validTypes = ['kafe', 'dis_ticaret', 'musteri_hizmetleri', 'musteri']
         if (validTypes.includes(body[key])) {

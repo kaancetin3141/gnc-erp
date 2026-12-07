@@ -60,3 +60,11 @@ db/backups/
 # Üyelik auth HMAC secret — asla repoya girmez (görev 8-sec: untrack + rotate)
 db/.member-secret
 db/*.db-journal
+db/custom.db
+db/*.db
+db/.pdf-share-secret
+tool-results/
+# Kök seviye QA/görev ekran görüntüleri — repoya girmez
+/qa-*.png
+/task-*.png
+/site-*.png

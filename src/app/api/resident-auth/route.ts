@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { ok, err } from '@/lib/api-utils'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
+import { normalizePhone } from '@/lib/format'
 
 // ============================================================
 // POST — sakin girişi (telefon + şifre)
@@ -19,6 +20,8 @@ import crypto from 'crypto'
 // 3) Telefon bazlı basit rate limit (10 deneme / 15 dk)
 // ============================================================
 
+// Sadece BAŞARISIZ denemeleri sayar; başarılı girişte sayaç sıfırlanır.
+// (Aksi halde gün içinde 11. oturum açan meşru kullanıcı kilitlenirdi.)
 const loginAttempts = new Map<string, { count: number; resetAt: number }>()
 const MAX_ATTEMPTS = 10
 const WINDOW_MS = 15 * 60 * 1000
@@ -34,23 +37,32 @@ function checkRateLimit(key: string): boolean {
   return rec.count <= MAX_ATTEMPTS
 }
 
+function clearRateLimit(key: string): void {
+  loginAttempts.delete(key)
+}
+
 function isSha256Hex(s: string): boolean {
   return /^[0-9a-f]{64}$/i.test(s)
 }
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
-  const phone = typeof body.phone === 'string' ? body.phone.trim() : ''
+  const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
 
-  if (!phone || !password) return err('Telefon ve şifre gerekli', 400)
+  if (!rawPhone || !password) return err('Telefon ve şifre gerekli', 400)
 
-  if (!checkRateLimit(phone)) {
+  // Telefon normalizasyonu: portal "+90 5xx...", admin "05xx..." kaydedebildiğinden
+  // her iki biçimi de dene (normalizePhone E.164 üretir; ham hali fallback)
+  const normalizedPhone = normalizePhone(rawPhone)
+  const phoneVariants = Array.from(new Set([rawPhone, normalizedPhone].filter(Boolean))) as string[]
+
+  if (!checkRateLimit(rawPhone)) {
     return err('Çok fazla başarısız deneme. 15 dakika sonra tekrar deneyin.', 429)
   }
 
   const resident = await db.resident.findFirst({
-    where: { phone, isActive: true },
+    where: { phone: { in: phoneVariants }, isActive: true },
     include: {
       apartment: { include: { block: { select: { name: true, site: { select: { id: true, name: true, address: true, city: true } } } } } },
     },
@@ -84,6 +96,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (!passwordOk) return err('Geçersiz telefon veya şifre', 401)
+
+  // Başarılı giriş → sayaç sıfırla
+  clearRateLimit(rawPhone)
 
   return ok({
     sessionId: resident.id,

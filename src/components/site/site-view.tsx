@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,11 +21,15 @@ import { cn } from '@/lib/utils'
 import { formatCurrency, formatDate } from '@/lib/format'
 import {
   Building2, Plus, CheckCircle2, MessageCircle, Users, Megaphone,
-  AlertTriangle, Home, User, Phone, Pencil, Trash2, Calculator, Printer,
+  AlertTriangle, Home, User, Phone, Pencil, Trash2, Calculator, Printer, Undo2,
 } from 'lucide-react'
 import { ApartmentFormDialog, type Apartment } from './apartment-form-dialog'
 import { BlockFormDialog, type Block } from './block-form-dialog'
 import { SiteComplaints, ComplaintCreateButton } from './site-complaints'
+import { ResidentsTab } from './residents-tab'
+import { AnnouncementsTab } from './announcements-tab'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useAppStore } from '@/store/app-store'
 
 interface SiteData {
   id: string; name: string; address: string | null; city: string | null; phone: string | null
@@ -82,8 +86,12 @@ const APARTMENT_TYPE_LABELS: Record<string, string> = {
 export function SiteView() {
   const qc = useQueryClient()
   const [tab, setTab] = useState('overview')
-  const [currentMonth] = useState(new Date().getMonth() + 1)
-  const [currentYear] = useState(new Date().getFullYear())
+  // Denetim H-12: aidat sekmesi yalnızca açılış anındaki ayı gösteriyordu —
+  // artık ay/yıl seçilebilir; uygulama ay boyunca açık kalsa da değerler state'te.
+  const [duesMonth, setDuesMonth] = useState(new Date().getMonth() + 1)
+  const [duesYear, setDuesYear] = useState(new Date().getFullYear())
+  const currentMonth = duesMonth
+  const currentYear = duesYear
 
   // Daire form/dialog state
   const [aptDialogOpen, setAptDialogOpen] = useState(false)
@@ -95,11 +103,29 @@ export function SiteView() {
   const [editBlock, setEditBlock] = useState<Block | null>(null)
   const [deleteBlock, setDeleteBlock] = useState<Block | null>(null)
 
+  // Aidat tahsilat diyaloğu (denetim E-4: kısmi ödeme + ödeme yöntemi UI'da yoktu)
+  const [payDues, setPayDues] = useState<DuesItem | null>(null)
+  const [payAmount, setPayAmount] = useState('')
+  const [payMethod, setPayMethod] = useState('cash')
+  const [paySaving, setPaySaving] = useState(false)
+
   const { data: sitesData } = useQuery({
     queryKey: ['sites'],
     queryFn: () => apiGet<{ items: { id: string; name: string }[] }>('/api/site'),
   })
-  const siteId = sitesData?.items?.[0]?.id
+  const sites = sitesData?.items ?? []
+
+  // Aktif site — store'daki seçim listede varsa o, değilse ilk site (multi-site tenant'lar için)
+  const selectedSiteId = useAppStore((s) => s.selectedSiteId)
+  const setSelectedSiteId = useAppStore((s) => s.setSelectedSiteId)
+  const siteId = useMemo(
+    () => (selectedSiteId && sites.some((s) => s.id === selectedSiteId) ? selectedSiteId : sites[0]?.id),
+    [selectedSiteId, sites],
+  )
+  // İlk yüklemede varsayılanı (ilk site) store'a yaz; listede olmayan (eski tenant) id varsa düzelt
+  useEffect(() => {
+    if (siteId && selectedSiteId !== siteId) setSelectedSiteId(siteId)
+  }, [siteId, selectedSiteId, setSelectedSiteId])
 
   const { data: site, isLoading } = useQuery<SiteData>({
     queryKey: ['site', siteId],
@@ -123,15 +149,19 @@ export function SiteView() {
   })
   const blocks = blocksData?.items ?? []
 
-  // Aidat listesi
+  // Aidat listesi — seçili ay/yıl (H-12: artık kullanıcı seçebilir)
   const { data: duesData, isLoading: duesLoading } = useQuery<{ items: DuesItem[]; stats: { total: number; totalAmount: number; paidAmount: number; unpaidCount: number } }>({
-    queryKey: ['dues', siteId, currentMonth, currentYear],
-    queryFn: () => apiGet(`/api/site/${siteId}/dues?month=${currentMonth}&year=${currentYear}`),
+    queryKey: ['dues', siteId, duesMonth, duesYear],
+    queryFn: () => apiGet(`/api/site/${siteId}/dues?month=${duesMonth}&year=${duesYear}`),
     enabled: !!siteId && tab === 'dues',
   })
 
   // Şikayetler (API düz array döner) — overview & complaints tab'ında yüklenir
   // Aidat makbuzu yazdır (yazıcı-dostu fiş)
+  // HTML-escape: sakin adı/adres gibi kullanıcı verileri script enjeksiyonuna karşı kaçışlanır
+  const escapeHtml = (s: unknown): string =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
+
   const printDuesReceipt = (d: DuesItem) => {
     const fee = (d.lateFee ?? 0) > 0 ? d.lateFee! : 0
     const total = d.amount + fee
@@ -157,13 +187,13 @@ export function SiteView() {
         @media print { body { padding:8px; } }
       </style></head><body>
       <div class="head">
-        <h1>${site?.name ?? 'Site Yönetimi'}</h1>
-        <p>${site?.address ?? ''} ${site?.phone ? '· ' + site.phone : ''}</p>
+        <h1>${escapeHtml(site?.name ?? 'Site Yönetimi')}</h1>
+        <p>${escapeHtml(site?.address ?? '')} ${site?.phone ? '· ' + escapeHtml(site.phone) : ''}</p>
       </div>
-      <div class="row"><span>Makbuz No</span><span>AKB-${d.id.slice(-8).toUpperCase()}</span></div>
+      <div class="row"><span>Makbuz No</span><span>AKB-${escapeHtml(d.id.slice(-8).toUpperCase())}</span></div>
       <div class="row"><span>Tarih</span><span>${new Date().toLocaleDateString('tr-TR')}</span></div>
-      <div class="row"><span>Daire</span><span>${d.apartment?.block?.name ?? ''} ${d.apartment?.number ?? ''}</span></div>
-      <div class="row"><span>Sakin</span><span>${d.resident?.name ?? '—'}</span></div>
+      <div class="row"><span>Daire</span><span>${escapeHtml((d.apartment?.block?.name ?? '') + ' ' + (d.apartment?.number ?? ''))}</span></div>
+      <div class="row"><span>Sakin</span><span>${escapeHtml(d.resident?.name ?? '—')}</span></div>
       <div class="row"><span>Dönem</span><span>${String(d.month ?? 0).padStart(2,'0')}/${d.year ?? ''}</span></div>
       <div class="row"><span>Aidat Tutarı</span><span>${formatCurrency(d.amount, d.currency)}</span></div>
       ${fee > 0 ? `<div class="row"><span>Gecikme Zammı</span><span>+${formatCurrency(fee, d.currency)}</span></div>` : ''}
@@ -236,18 +266,35 @@ export function SiteView() {
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-2xl font-bold tracking-tight">{site?.name}</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
             {site?.blocks?.length || 0} blok · {site?._count?.dues || 0} aidat kaydı · {site?._count?.complaints || 0} şikayet
           </p>
         </div>
+        {/* Site seçici — tenant'ta birden fazla site varsa (2. site de yönetilebilir) */}
+        {sites.length > 1 && (
+          <div className="flex items-center gap-1.5">
+            <Label className="text-xs text-muted-foreground whitespace-nowrap">Site</Label>
+            <Select value={siteId ?? ''} onValueChange={(v) => setSelectedSiteId(v)}>
+              <SelectTrigger className="w-[150px] sm:w-[190px] h-9" aria-label="Site seç">
+                <SelectValue placeholder="Site seç" />
+              </SelectTrigger>
+              <SelectContent>
+                {sites.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="overview" className="text-xs">Genel Bakış</TabsTrigger>
           <TabsTrigger value="units" className="text-xs">Blok & Daireler</TabsTrigger>
+          <TabsTrigger value="residents" className="text-xs">Sakinler</TabsTrigger>
           <TabsTrigger value="dues" className="text-xs">Aidatlar</TabsTrigger>
           <TabsTrigger value="staff" className="text-xs">Personel</TabsTrigger>
           <TabsTrigger value="announcements" className="text-xs">Duyurular</TabsTrigger>
@@ -436,13 +483,37 @@ export function SiteView() {
           </section>
         </TabsContent>
 
+        {/* Sakinler — denetim E-1: API tamamen hazır olmasına rağmen UI yoktu */}
+        <TabsContent value="residents" className="mt-4">
+          <ResidentsTab siteId={siteId} />
+        </TabsContent>
+
         {/* Aidatlar */}
         <TabsContent value="dues" className="mt-4 space-y-3">
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap items-center">
+            {/* Denetim H-12: ay/yıl seçici — geçmiş ayların borçları ve tahsilat geçmişi artık görüntülenebilir */}
+            <div className="flex items-center gap-1.5">
+              <Select value={String(duesMonth)} onValueChange={(v) => setDuesMonth(Number(v))}>
+                <SelectTrigger className="w-[110px] h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'].map((m, i) => (
+                    <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={String(duesYear)} onValueChange={(v) => setDuesYear(Number(v))}>
+                <SelectTrigger className="w-[90px] h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(y => (
+                    <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={async () => {
               try {
-                const r = await apiPost<{ created: number; markedLate: number; lateFeeApplied: number; totalLateFee: number; message: string }>(`/api/site/${siteId}/dues`, { month: currentMonth, year: currentYear, generateAll: true, amount: site?.defaultDueAmount })
-                toast.success(r.message)
+                const r = await apiPost<{ created: number; skipped?: number; markedLate: number; lateFeeApplied: number; totalLateFee: number; message: string }>(`/api/site/${siteId}/dues`, { month: duesMonth, year: duesYear, generateAll: true, amount: site?.defaultDueAmount })
+                toast.success(r.message + (r.skipped ? ` (${r.skipped} dairede zaten vardı — atlandı)` : ''))
                 qc.invalidateQueries({ queryKey: ['dues'] })
               } catch (e) { toast.error(e instanceof Error ? e.message : 'Aidat oluşturulamadı') }
             }}>
@@ -542,10 +613,22 @@ export function SiteView() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        {d.status === 'odenmedi' && (
+                        {(d.status === 'odenmedi' || d.status === 'gecikti') && (
                           <>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" title="Ödendi"
-                              onClick={async () => { await apiPatch(`/api/site/${siteId}/dues/${d.id}`, { status: 'odendi' }); qc.invalidateQueries({ queryKey: ['dues'] }); toast.success('Ödendi') }}>
+                            {(d.paidAmount ?? 0) > 0 && (
+                              <span className="text-[10px] text-emerald-600 mr-1.5" title="Kısmi ödeme alındı">
+                                {formatCurrency(d.paidAmount!, d.currency)} ödendi
+                              </span>
+                            )}
+                            {/* Denetim E-4: Tahsilat diyaloğu — kısmi ödeme + yöntem seçimi */}
+                            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" title="Tahsil Et (tam/kısmi)"
+                              onClick={() => {
+                                const fee = (d.lateFee ?? 0) > 0 ? d.lateFee! : 0
+                                const total = d.amount + fee
+                                setPayDues(d)
+                                setPayAmount(String(Math.max(0, total - (d.paidAmount ?? 0))))
+                                setPayMethod(d.paymentMethod ?? 'cash')
+                              }}>
                               <CheckCircle2 className="w-4 h-4" />
                             </Button>
                             {d.resident?.phone && (
@@ -570,16 +653,22 @@ export function SiteView() {
                             )}
                           </>
                         )}
+                        {d.status === 'odendi' && (
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-600" title="Ödemeyi Geri Al"
+                            onClick={async () => {
+                              try {
+                                await apiPatch(`/api/site/${siteId}/dues/${d.id}`, { status: d.lateFee && d.lateFee > 0 ? 'gecikti' : 'odenmedi' })
+                                qc.invalidateQueries({ queryKey: ['dues'] })
+                                toast.success('Ödeme geri alındı')
+                              } catch (e) { toast.error(e instanceof Error ? e.message : 'İşlem başarısız') }
+                            }}>
+                            <Undo2 className="w-4 h-4" />
+                          </Button>
+                        )}
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-600" title="Makbuz Yazdır"
                           onClick={() => printDuesReceipt(d)}>
                           <Printer className="w-4 h-4" />
                         </Button>
-                        {d.status === 'gecikti' && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600" title="Ödendi (Gecikme ile)"
-                            onClick={async () => { await apiPatch(`/api/site/${siteId}/dues/${d.id}`, { status: 'odendi', paidAmount: total }); qc.invalidateQueries({ queryKey: ['dues'] }); toast.success('Ödendi (gecikme zammı dahil)') }}>
-                            <CheckCircle2 className="w-4 h-4" />
-                          </Button>
-                        )}
                       </TableCell>
                     </TableRow>
                     )
@@ -615,26 +704,9 @@ export function SiteView() {
           </div>
         </TabsContent>
 
-        {/* Duyurular */}
+        {/* Duyurular — denetim E-3: oluşturma/düzenleme/silme/sabitleme artık UI'dan yapılabilir */}
         <TabsContent value="announcements" className="mt-4">
-          <div className="space-y-2">
-            {site?.announcements?.map(a => (
-              <Card key={a.id}><CardContent className="p-4">
-                <div className="flex items-center gap-2 mb-1">
-                  <Badge variant="outline" className="text-[10px]">{a.type}</Badge>
-                  {a.title}
-                </div>
-                <p className="text-sm text-muted-foreground">{a.content}</p>
-                <div className="text-xs text-muted-foreground mt-1">{formatDate(a.publishDate)}</div>
-              </CardContent></Card>
-            ))}
-            {(!site?.announcements || site.announcements.length === 0) && (
-              <Card><CardContent className="py-8 text-center">
-                <Megaphone className="w-10 h-10 mx-auto mb-2 text-muted-foreground/30" />
-                <p className="text-sm text-muted-foreground">Henüz duyuru yok</p>
-              </CardContent></Card>
-            )}
-          </div>
+          <AnnouncementsTab siteId={siteId} />
         </TabsContent>
 
         {/* Şikayetler — gelişmiş arıza/talep yönetimi */}
@@ -661,6 +733,107 @@ export function SiteView() {
         editBlock={editBlock}
         siteId={siteId}
       />
+
+      {/* Aidat Tahsilat Diyaloğu (denetim E-4) — tam/kısmı ödeme + yöntem */}
+      <Dialog open={payDues != null} onOpenChange={(v) => { if (!v) { setPayDues(null); setPayAmount(''); setPayMethod('cash') } }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Aidat Tahsil Et
+            </DialogTitle>
+          </DialogHeader>
+          {payDues && (() => {
+            const fee = (payDues.lateFee ?? 0) > 0 ? payDues.lateFee! : 0
+            const total = payDues.amount + fee
+            const alreadyPaid = payDues.paidAmount ?? 0
+            const remaining = Math.max(0, total - alreadyPaid)
+            const amount = parseFloat(payAmount) || 0
+            const newTotalPaid = alreadyPaid + amount
+            return (
+              <div className="space-y-3">
+                <div className="text-sm">
+                  <div className="font-medium">{payDues.apartment?.block?.name} {payDues.apartment?.number}</div>
+                  <div className="text-xs text-muted-foreground">{payDues.resident?.name ?? 'Sakin atanmamış'} · {String(payDues.month ?? 0).padStart(2, '0')}/{payDues.year}</div>
+                </div>
+                <div className="rounded-lg border border-border divide-y divide-border text-xs">
+                  <div className="flex justify-between px-3 py-2"><span className="text-muted-foreground">Toplam Borç</span><span className="font-semibold tabular-nums">{formatCurrency(total, payDues.currency)}</span></div>
+                  {alreadyPaid > 0 && (
+                    <div className="flex justify-between px-3 py-2"><span className="text-muted-foreground">Önceden Ödenen</span><span className="font-semibold tabular-nums text-emerald-600">{formatCurrency(alreadyPaid, payDues.currency)}</span></div>
+                  )}
+                  <div className="flex justify-between px-3 py-2"><span className="text-muted-foreground">Kalan</span><span className="font-semibold tabular-nums text-amber-600">{formatCurrency(remaining, payDues.currency)}</span></div>
+                </div>
+                <div>
+                  <Label className="text-xs">Bu Sefer Tahsil Edilen Tutar (₺)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={remaining}
+                    step="0.01"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    autoFocus
+                  />
+                  {amount > remaining && (
+                    <p className="text-[11px] text-red-600 mt-1">Tahsil edilebilir üst sınır: {formatCurrency(remaining, payDues.currency)}</p>
+                  )}
+                  {amount < remaining && amount > 0 && (
+                    <p className="text-[11px] text-amber-600 mt-1">Kısmi ödeme — kalan {formatCurrency(remaining - amount, payDues.currency)} borç olarak kalacak</p>
+                  )}
+                </div>
+                <div>
+                  <Label className="text-xs">Ödeme Yöntemi</Label>
+                  <Select value={payMethod} onValueChange={setPayMethod}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cash">Nakit</SelectItem>
+                      <SelectItem value="bank">Banka / Havale</SelectItem>
+                      <SelectItem value="online">Online</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {newTotalPaid >= total - 0.01 && amount > 0 && (
+                  <p className="text-[11px] text-emerald-600">Bu ödeme ile borç tamamen kapanacak ✓</p>
+                )}
+              </div>
+            )
+          })()}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setPayDues(null); setPayAmount(''); setPayMethod('cash') }}>İptal</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700"
+              disabled={paySaving || !payDues || !(parseFloat(payAmount) > 0)}
+              onClick={async () => {
+                if (!payDues) return
+                const fee = (payDues.lateFee ?? 0) > 0 ? payDues.lateFee! : 0
+                const total = payDues.amount + fee
+                const alreadyPaid = payDues.paidAmount ?? 0
+                const amount = parseFloat(payAmount) || 0
+                if (amount <= 0) { toast.error('Geçerli bir tutar girin'); return }
+                if (alreadyPaid + amount > total + 0.01) { toast.error(`Maksimum ${formatCurrency(Math.max(0, total - alreadyPaid), payDues.currency)} tahsil edilebilir`); return }
+                setPaySaving(true)
+                try {
+                  // API sözleşmesi: paidAmount = MUTLAK toplam ödenen (birikimli değil)
+                  await apiPatch(`/api/site/${siteId}/dues/${payDues.id}`, {
+                    status: 'odendi',
+                    paidAmount: Math.round((alreadyPaid + amount) * 100) / 100,
+                    paymentMethod: payMethod,
+                  })
+                  toast.success(alreadyPaid + amount >= total - 0.01 ? 'Aidat tamamen ödendi' : `Kısmi ödeme kaydedildi (${formatCurrency(amount, payDues.currency)})`)
+                  qc.invalidateQueries({ queryKey: ['dues'] })
+                  setPayDues(null)
+                  setPayAmount('')
+                  setPayMethod('cash')
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : 'Tahsilat kaydedilemedi')
+                } finally {
+                  setPaySaving(false)
+                }
+              }}>
+              {paySaving ? 'Kaydediliyor...' : 'Tahsil Et'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Daire Silme Onayı */}
       <AlertDialog open={deleteApt != null} onOpenChange={(v) => { if (!v) setDeleteApt(null) }}>

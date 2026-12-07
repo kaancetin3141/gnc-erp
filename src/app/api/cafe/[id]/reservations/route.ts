@@ -73,6 +73,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const party = Math.max(1, Math.min(100, Math.round(Number(partySize ?? 2))))
 
+  // SÜRE CLAMP (HATA-6): süre [30, 480] dakika aralığına sıkıştırılır ve
+  // çakışma hesabı DA bu clamp'lenmiş değeri kullanır — ham değerle
+  // (ör. -60 dk) end < start olur ve aynı masadaki çakışmalar kaçardı.
+  const dur = Math.max(30, Math.min(480, Math.round(Number(durationMin ?? 90))))
+
   // Rezervasyon tarihi geçmişe alınamaz (30 dk tolerans)
   const resDate = new Date(date)
   if (resDate.getTime() < Date.now() - 30 * 60 * 1000) {
@@ -88,7 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     // Aynı masada çakışan aktif rezervasyon var mı? (aralık kesişimi)
     const start = resDate.getTime()
-    const end = start + (Math.round(Number(durationMin ?? 90)) * 60 * 1000)
+    const end = start + dur * 60 * 1000
     const actives = await db.cafeReservation.findMany({
       where: {
         cafeId: id,
@@ -112,7 +117,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       phone: phone?.trim() || null,
       partySize: party,
       date: resDate,
-      durationMin: Math.max(30, Math.min(480, Math.round(Number(durationMin ?? 90)))),
+      durationMin: dur,
       status: 'bekliyor',
       source: source && VALID_SOURCES.includes(source) ? source : 'yuzden',
       note: note?.trim() || null,

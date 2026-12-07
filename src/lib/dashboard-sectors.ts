@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { dateToLocalISO } from '@/lib/format'
 
 // ============================================================
 // SEKTÖR BAZLI DASHBOARD VERİSİ
@@ -75,14 +76,16 @@ export async function getCafeDashboardData(tenantId: string, rangeStart: Date, n
     .sort((a, b) => b.qty - a.qty)
     .slice(0, 6)
 
-  // Daily revenue (last 14 days)
+  // Daily revenue (last 14 days) — YEREL gün anahtarı (UTC değil):
+  // toISOString() UTC günü üretirdi; TR'de (UTC+3) 00:00-02:59 arası cirolar
+  // önceki güne yazılırdı. dateToLocalISO sunucu yerel saatine göre anahtar üretir.
   const dailyRevenueMap = new Map<string, number>()
   for (let i = 13; i >= 0; i--) {
     const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000)
-    dailyRevenueMap.set(d.toISOString().slice(0, 10), 0)
+    dailyRevenueMap.set(dateToLocalISO(d), 0)
   }
   for (const o of rangePaidOrders) {
-    const day = new Date(o.createdAt).toISOString().slice(0, 10)
+    const day = dateToLocalISO(new Date(o.createdAt))
     if (dailyRevenueMap.has(day)) {
       dailyRevenueMap.set(day, (dailyRevenueMap.get(day) ?? 0) + o.total)
     }
@@ -129,7 +132,7 @@ export async function getMarketDashboardData(tenantId: string, rangeStart: Date,
 
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
-  const [todaySales, rangeSales, activeShifts, lowStockProducts, topProductsRaw] = await Promise.all([
+  const [todaySales, rangeSales, activeShifts, lowStockProductsRaw, topProductsRaw] = await Promise.all([
     db.marketSale.findMany({
       where: {
         marketId: { in: marketIds },
@@ -151,8 +154,11 @@ export async function getMarketDashboardData(tenantId: string, rangeStart: Date,
     db.posShift.count({
       where: { marketId: { in: marketIds }, status: 'acik' },
     }),
-    db.product.count({
-      where: { tenantId, minStock: { gt: 0 }, stock: { lte: 0 } },
+    // Düşük stok: raporlardaki eşikle tutarlı — stock <= minStock (yalnız <=0 değil).
+    // Prisma where iki alanı karşılaştıramadığından JS'te filtrelenir.
+    db.product.findMany({
+      where: { tenantId, minStock: { gt: 0 } },
+      select: { stock: true, minStock: true },
     }),
     db.marketSaleItem.findMany({
       where: {
@@ -166,6 +172,8 @@ export async function getMarketDashboardData(tenantId: string, rangeStart: Date,
   const rangeRevenue = rangeSales.reduce((s, x) => s + x.total, 0)
   const todayTxCount = todaySales.length
   const rangeTxCount = rangeSales.length
+  // Düşük stok sayısı: stock <= minStock (raporlardaki eşikle tutarlı)
+  const lowStockProducts = lowStockProductsRaw.filter((p) => p.stock <= p.minStock).length
 
   // Top products (by revenue)
   const prodMap = new Map<string, { name: string; qty: number; revenue: number }>()
@@ -179,14 +187,14 @@ export async function getMarketDashboardData(tenantId: string, rangeStart: Date,
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 6)
 
-  // Daily revenue (last 14 days)
+  // Daily revenue (last 14 days) — YEREL gün anahtarı (UTC değil; bkz. cafe notu)
   const dailyRevenueMap = new Map<string, number>()
   for (let i = 13; i >= 0; i--) {
     const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000)
-    dailyRevenueMap.set(d.toISOString().slice(0, 10), 0)
+    dailyRevenueMap.set(dateToLocalISO(d), 0)
   }
   for (const s of rangeSales) {
-    const day = new Date(s.createdAt).toISOString().slice(0, 10)
+    const day = dateToLocalISO(new Date(s.createdAt))
     if (dailyRevenueMap.has(day)) {
       dailyRevenueMap.set(day, (dailyRevenueMap.get(day) ?? 0) + s.total)
     }

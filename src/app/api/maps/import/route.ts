@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     toCreate.map((item: {
       placeId?: string; name: string; category?: string;
       address?: string; city?: string; lat?: number; lng?: number;
-      phone?: string; web?: string; rating?: number; reviewCount?: number;
+      phone?: string; web?: string; email?: string; rating?: number; reviewCount?: number;
     }) =>
       db.lead.create({
         data: {
@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
           lng: item.lng ?? null,
           phone: item.phone ? normalizePhone(item.phone) || item.phone : null,
           web: item.web || null,
+          email: item.email || null,
           rating: item.rating ?? null,
           reviewCount: item.reviewCount ?? null,
           ownerId: targetOwnerId,

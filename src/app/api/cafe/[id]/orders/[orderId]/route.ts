@@ -57,7 +57,7 @@ export async function PATCH(
 
   const order = await db.cafeOrder.findUnique({
     where: { id: orderId },
-    include: { items: true },
+    include: { items: true, payments: true },
   })
   if (!order || order.cafeId !== id) return err('Sipariş bulunamadı', 404)
 
@@ -79,6 +79,21 @@ export async function PATCH(
     // ciro ile ödeme türü toplamlarını ayrıştırır (nakit/kart yüzdeleri bozulur).
     if (status === 'odendi') {
       return err("'Ödendi' durumu ödeme ekranından (kasa) ayarlanmalıdır — buradan değiştirilemez", 400)
+    }
+    // KISMİ ÖDEME KORUMASI (HATA-1): DELETE endpoint'i ile AYNI kural —
+    // PATCH üzerinden 'iptal' gönderilirse kısmi ödemeler 'tamamlandi' kalır,
+    // kasa hareketi durur ama sipariş raporlara girmez → muhasebe uyuşmazlığı.
+    // Önce iade gerekir.
+    if (status === 'iptal') {
+      const paidTotal = order.payments
+        .filter((p) => p.status === 'tamamlandi')
+        .reduce((s, p) => s + p.amount, 0)
+      if (paidTotal > 0) {
+        return err(
+          `Bu adisyonda ${paidTotal.toFixed(2)} ₺ kısmi ödeme var — önce ödemeyi iade edin, sonra iptal edin`,
+          409,
+        )
+      }
     }
     updateData.status = status
     // 'iptal' ise masayı da bosalt (sipariş varsa)
@@ -143,7 +158,10 @@ export async function DELETE(
   const cafe = await db.cafe.findUnique({ where: { id } })
   if (!cafe || cafe.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Kafe bulunamadı', 404)
 
-  const order = await db.cafeOrder.findUnique({ where: { id: orderId } })
+  const order = await db.cafeOrder.findUnique({
+    where: { id: orderId },
+    include: { payments: true },
+  })
   if (!order || order.cafeId !== id) return err('Sipariş bulunamadı', 404)
 
   // Ödenmiş sipariş silinemez — önce ödeme iadesi yapılmalı (kasadan geri al).
@@ -153,6 +171,19 @@ export async function DELETE(
   }
   if (order.status === 'iptal') {
     return err('Sipariş zaten iptal edilmiş', 409)
+  }
+
+  // KISMİ ÖDEME KORUMASI: ödeme alınmış ama adisyon henüz kapanmamışsa iptal
+  // edilirse ödemeler 'tamamlandi' kalır + kasaya yazılan gelir kaydı durur ama
+  // sipariş raporlara girmez → kasa/muhasebe uyuşmazlığı. Önce iade gerekir.
+  const paidTotal = order.payments
+    .filter((p) => p.status === 'tamamlandi')
+    .reduce((s, p) => s + p.amount, 0)
+  if (paidTotal > 0) {
+    return err(
+      `Bu adisyonda ${paidTotal.toFixed(2)} ₺ kısmi ödeme var — önce ödemeyi iade edin, sonra iptal edin`,
+      409,
+    )
   }
 
   // Siparişi 'iptal' olarak işaretle (donuk kayıt)

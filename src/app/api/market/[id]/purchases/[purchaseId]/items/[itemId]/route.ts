@@ -42,54 +42,74 @@ export async function PATCH(
   // Böylece "kabul edildi ama stoğa hiç girmedi" kayıp kalem oluşmaz.
   const acceptChanged = accepted !== undefined && accepted !== item.accepted
 
-  const updated = await db.$transaction(async (tx) => {
-    const upd = await tx.purchaseItem.update({
-      where: { id: itemId },
-      data: {
-        ...(qty !== undefined ? { qty: newQty } : {}),
-        ...(unitPrice !== undefined ? { unitPrice: newPrice } : {}),
-        ...(accepted !== undefined ? { accepted } : {}),
-        lineTotal,
-      },
-    })
+  let updated
+  try {
+    updated = await db.$transaction(async (tx) => {
+      const upd = await tx.purchaseItem.update({
+        where: { id: itemId },
+        data: {
+          ...(qty !== undefined ? { qty: newQty } : {}),
+          ...(unitPrice !== undefined ? { unitPrice: newPrice } : {}),
+          ...(accepted !== undefined ? { accepted } : {}),
+          lineTotal,
+        },
+      })
 
-    if (acceptChanged && item.productId) {
-      const qtyForStock = qty !== undefined ? newQty : item.qty
-      if (accepted) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { increment: qtyForStock } },
-        })
-        await tx.stockMovement.create({
-          data: {
-            productId: item.productId,
-            quantity: qtyForStock,
-            type: 'giris',
-            reason: `Mal Kabul Kalemi (${p.number})`,
-            refType: 'purchase_item',
-            refId: itemId,
-          },
-        })
-      } else {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { decrement: qtyForStock } },
-        })
-        await tx.stockMovement.create({
-          data: {
-            productId: item.productId,
-            quantity: -qtyForStock,
-            type: 'cikis',
-            reason: `Mal Kabul Geri Alama (${p.number})`,
-            refType: 'purchase_item',
-            refId: itemId,
-          },
-        })
+      if (acceptChanged && item.productId) {
+        const qtyForStock = qty !== undefined ? newQty : item.qty
+        if (accepted) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { increment: qtyForStock } },
+          })
+          await tx.stockMovement.create({
+            data: {
+              productId: item.productId,
+              quantity: qtyForStock,
+              type: 'giris',
+              reason: `Mal Kabul Kalemi (${p.number})`,
+              refType: 'purchase_item',
+              refId: itemId,
+            },
+          })
+        } else {
+          // Kabul geri alma (true→false) stoku eksiye DÜŞÜREMEZ: kabulden sonra
+          // satış yapılmışsa ürün fiziken rafta olmayabilir — sessiz eksi stok
+          // yerine net hata döndür.
+          const prod = await tx.product.findUnique({
+            where: { id: item.productId },
+            select: { stock: true, name: true, unit: true },
+          })
+          if (!prod) throw new Error('Kalemin ürünü bulunamadı — geri alınamaz')
+          if (prod.stock < qtyForStock) {
+            throw new Error(
+              `Stok yetersiz — bu kalem satış sonrası geri alınamaz (${prod.name}: mevcut ${prod.stock} ${prod.unit}, geri alınacak ${qtyForStock})`,
+            )
+          }
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { decrement: qtyForStock } },
+          })
+          await tx.stockMovement.create({
+            data: {
+              productId: item.productId,
+              quantity: -qtyForStock,
+              type: 'cikis',
+              reason: `Mal Kabul Geri Alama (${p.number})`,
+              refType: 'purchase_item',
+              refId: itemId,
+            },
+          })
+        }
       }
-    }
 
-    return upd
-  })
+      return upd
+    })
+  } catch (e: unknown) {
+    // İş kuralı hataları (stok yetersizliği vb.) 400 olarak döner
+    const msg = e instanceof Error ? e.message : 'Kalem güncellenemedi'
+    return err(msg, 400)
+  }
 
   // Purchase totalAmount güncelle
   const allItems = await db.purchaseItem.findMany({ where: { purchaseId } })

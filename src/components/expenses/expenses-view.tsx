@@ -12,11 +12,12 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { formatCurrency, formatDate, toCSV, downloadFile } from '@/lib/format'
-import { Plus, Pencil, Trash2, Download, TrendingDown, Receipt, Building2, Zap, Users, Megaphone, Shield, FileText, Package, Wallet } from 'lucide-react'
+import { Plus, Pencil, Trash2, Download, TrendingDown, Receipt, Building2, Zap, Users, Megaphone, Shield, FileText, Package, Wallet, Search } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { CashTab } from '@/components/cash/cash-tab'
 
@@ -51,27 +52,93 @@ const STATUSES = [
   { value: 'odeme_yapilmedi', label: 'Ödenmedi', color: 'text-red-600 bg-red-50 border-red-200' },
 ] as const
 
+// Tarih aralığı filtresi — hızlı dönem seçenekleri
+type PeriodKey = 'thisMonth' | 'lastMonth' | 'last90' | 'all' | 'custom'
+
+const QUICK_PERIODS = [
+  { key: 'thisMonth', label: 'Bu Ay' },
+  { key: 'lastMonth', label: 'Geçen Ay' },
+  { key: 'last90', label: 'Son 90 Gün' },
+  { key: 'all', label: 'Tümü' },
+] as const
+
+function toISODate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function quickRange(key: Exclude<PeriodKey, 'custom'>): { from: string; to: string } {
+  const now = new Date()
+  if (key === 'thisMonth') {
+    return {
+      from: toISODate(new Date(now.getFullYear(), now.getMonth(), 1)),
+      to: toISODate(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    }
+  }
+  if (key === 'lastMonth') {
+    return {
+      from: toISODate(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+      to: toISODate(new Date(now.getFullYear(), now.getMonth(), 0)),
+    }
+  }
+  if (key === 'last90') {
+    return { from: toISODate(new Date(now.getTime() - 89 * 86_400_000)), to: toISODate(now) }
+  }
+  return { from: '', to: '' }
+}
+
 export function ExpensesView() {
   const qc = useQueryClient()
   const [filterCategory, setFilterCategory] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
+  const [search, setSearch] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [periodKey, setPeriodKey] = useState<PeriodKey>('all')
   const [addOpen, setAddOpen] = useState(false)
   const [editItem, setEditItem] = useState<Expense | null>(null)
+  const [deleteItem, setDeleteItem] = useState<Expense | null>(null)
   const [topTab, setTopTab] = useState('expenses')
 
   const { data, isLoading } = useQuery({
-    queryKey: ['expenses', filterCategory, filterStatus],
+    queryKey: ['expenses', filterCategory, filterStatus, search, dateFrom, dateTo],
     queryFn: () => {
       const params = new URLSearchParams()
       if (filterCategory) params.set('category', filterCategory)
       if (filterStatus) params.set('status', filterStatus)
-      return apiGet<{ items: Expense[]; total: number; totalAmount: number; byCategory: Record<string, number> }>(`/api/expenses?${params}`)
+      if (search.trim()) params.set('search', search.trim())
+      if (dateFrom) params.set('startDate', dateFrom)
+      if (dateTo) params.set('endDate', dateTo)
+      return apiGet<{ items: Expense[]; total: number; totalAmount: number; byCategory: Record<string, number> }>(`/api/expenses?${params.toString()}`)
     },
   })
 
   const expenses = data?.items ?? []
   const totalAmount = data?.totalAmount ?? 0
   const byCategory = data?.byCategory ?? {}
+
+  function handleQuickPeriod(key: PeriodKey) {
+    if (key === 'custom') return
+    const r = quickRange(key)
+    setPeriodKey(key)
+    setDateFrom(r.from)
+    setDateTo(r.to)
+  }
+
+  async function confirmDeleteExpense() {
+    if (!deleteItem) return
+    try {
+      await apiDelete(`/api/expenses/${deleteItem.id}`)
+      toast.success('Gider silindi')
+      qc.invalidateQueries({ queryKey: ['expenses'] })
+    } catch {
+      toast.error('Silme başarısız')
+    } finally {
+      setDeleteItem(null)
+    }
+  }
 
   const handleExport = () => {
     const rows = expenses.map((e) => ({
@@ -141,8 +208,17 @@ export function ExpensesView() {
         ))}
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-2 flex-wrap">
+      {/* Filtreler */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Açıklama, kategori, tedarikçi ara…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-8 h-9 w-full sm:w-60"
+          />
+        </div>
         <Select value={filterCategory || '__none__'} onValueChange={(v) => setFilterCategory(v === '__none__' ? '' : v)}>
           <SelectTrigger className="w-[160px] h-9"><SelectValue placeholder="Kategori" /></SelectTrigger>
           <SelectContent>
@@ -157,6 +233,38 @@ export function ExpensesView() {
             {STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
+      </div>
+
+      {/* Tarih aralığı filtresi */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <Input
+          type="date"
+          value={dateFrom}
+          onChange={(e) => { setDateFrom(e.target.value); setPeriodKey(e.target.value || dateTo ? 'custom' : 'all') }}
+          className="h-9 w-[150px]"
+          aria-label="Başlangıç tarihi"
+        />
+        <span className="text-xs text-muted-foreground">—</span>
+        <Input
+          type="date"
+          value={dateTo}
+          onChange={(e) => { setDateTo(e.target.value); setPeriodKey(dateFrom || e.target.value ? 'custom' : 'all') }}
+          className="h-9 w-[150px]"
+          aria-label="Bitiş tarihi"
+        />
+        <div className="flex gap-1 flex-wrap">
+          {QUICK_PERIODS.map((p) => (
+            <Button
+              key={p.key}
+              size="sm"
+              variant={periodKey === p.key ? 'default' : 'outline'}
+              className="h-9 text-xs"
+              onClick={() => handleQuickPeriod(p.key)}
+            >
+              {p.label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Table */}
@@ -210,13 +318,8 @@ export function ExpensesView() {
                           </Button>
                           <Button
                             variant="ghost" size="icon" className="h-8 w-8 hover:text-red-600"
-                            onClick={async () => {
-                              try {
-                                await apiDelete(`/api/expenses/${e.id}`)
-                                toast.success('Gider silindi')
-                                qc.invalidateQueries({ queryKey: ['expenses'] })
-                              } catch { toast.error('Silme başarısız') }
-                            }}
+                            onClick={() => setDeleteItem(e)}
+                            title="Gideri sil"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
@@ -248,6 +351,24 @@ export function ExpensesView() {
           onSuccess={() => qc.invalidateQueries({ queryKey: ['expenses'] })}
         />
       )}
+
+      {/* Silme onayı */}
+      <AlertDialog open={!!deleteItem} onOpenChange={(v) => { if (!v) setDeleteItem(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Gider silinsin mi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &quot;{deleteItem?.description}&quot; kaydı kalıcı olarak silinecek. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={confirmDeleteExpense}>
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

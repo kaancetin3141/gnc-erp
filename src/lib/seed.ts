@@ -4,6 +4,7 @@
 import { db } from './db'
 import { getRolePermissions, getAdminPermissionsForTenant, generateEmployeeCode } from './rbac'
 import { mockMapsSearch } from './maps-mock'
+import { SECTORS } from './constants'
 
 const FIRST_NAMES = ['Mehmet', 'Ayşe', 'Mustafa', 'Fatma', 'Ahmet', 'Emine', 'Ali', 'Zeynep', 'Hüseyin', 'Hatice', 'İbrahim', 'Elif', 'Hasan', 'Meryem', 'Murat', 'Sultan']
 const LAST_NAMES = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara']
@@ -15,8 +16,8 @@ const COMPANY_PREFIXES = [
   'Yıldız', 'Demir', 'Altın', 'Gümüş', 'Kristal', 'Safir', 'Zümrüt', 'Yakut',
 ]
 
-const SECTORS = ['Sağlık', 'Diş Sağlığı', 'Güzellik & Bakım', 'Restoran & Kafe', 'Perakende', 'E-Ticaret', 'İnşaat & Gayrimenkul', 'Otomotiv', 'Eğitim', 'Teknoloji & Yazılım', 'Finans & Muhasebe', 'Hukuk', 'Lojistik & Taşımacılık', 'Üretim', 'Turizm & Otelcilik']
-
+// SECTORS artık kanonik liste '@/lib/constants'tan geliyor (denetim
+// bulgusu: yerel 15 değerlik kopya 21+ kanonik listeden ayrışmıştı)
 const CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Konya', 'Gaziantep']
 
 const STREETS = ['Atatürk Bulvarı', 'Cumhuriyet Caddesi', 'Gazi Caddesi', 'İnönü Caddesi', 'Fatih Caddesi', 'Mithatpaşa Caddesi', 'Halitpaşa Caddesi', 'Zafer Caddesi']

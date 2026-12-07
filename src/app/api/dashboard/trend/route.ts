@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok } from '@/lib/api-utils'
 import { isSuperAdmin } from '@/lib/rbac'
+import { getFxToTry } from '@/lib/fx-server'
 
 // GET /api/dashboard/trend — Sevk & Sipariş Trendi (hafif, bağımsız uç)
 // · 12 aylık trend: aylık yeni sipariş adedi, sevk edilen irsaliye, TRY ciro
@@ -46,6 +47,12 @@ export async function GET(req: NextRequest) {
   }
 
   const customerFilter = validCustomerId ? { customerId: validCustomerId } : {}
+
+  // Kur tablosu — istek başına TEK SEFERDE, DB sorgularıyla paralel alınır
+  // (fx-server 1 saatlik in-process cache kullanır; canlı kur erişilemezse
+  // kendi fallback kurlarıyla döner). Döngü içinde fetch yapılmaz —
+  // tüm para dönüşümleri bu tek tablo üzerinden yapılır.
+  const fxPromise = getFxToTry()
 
   // Fatura sorgusu ayrı tutulur: koşullu spread `Promise.all` içinde pozisyon
   // tiplerini bozar ve union tipler çıkarır — bu yüzden bağımsız promise olarak
@@ -98,6 +105,12 @@ export async function GET(req: NextRequest) {
     invoicesPromise,
   ])
 
+  const fx = await fxPromise
+  // Kur dönüşümü — ciro toplamı TRY bazında (tenant defaultCurrency);
+  // bilinmeyen para birimi TRY varsayılır (eski davranışla aynı).
+  const toTry = (amount: number, currency: string | null | undefined): number =>
+    amount * (fx.rates[currency || 'TRY'] ?? 1)
+
   // 12 aylık bucket'lar
   const TR_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
   const trendBuckets: {
@@ -123,11 +136,11 @@ export async function GET(req: NextRequest) {
     const b = bucketOf(irs.date)
     if (b) b.shipped += 1
   }
-  // Ciro: TRY bazına sabit kurlarla (demo)
-  const FX_TO_TRY: Record<string, number> = { TRY: 1, USD: 42, EUR: 45, GBP: 52 }
+  // Ciro: fatura tutarları istek başı kur tablosuyla TRY bazına çevrilir
+  // (canlı kur; dashboard widget'larıyla aynı kaynak)
   for (const inv of invoices) {
     const b = bucketOf(inv.issueDate)
-    if (b) b.revenue += inv.total * (FX_TO_TRY[inv.currency] ?? 1)
+    if (b) b.revenue += toTry(inv.total, inv.currency)
   }
 
   const trend = trendBuckets.map((b) => ({

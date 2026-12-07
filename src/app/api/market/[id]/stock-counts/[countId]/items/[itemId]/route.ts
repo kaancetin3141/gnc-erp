@@ -26,12 +26,26 @@ export async function PATCH(
   if (!item || item.stockCountId !== countId) return err('Kalem bulunamadı', 404)
 
   const body = await req.json()
-  const { countedQty, notes } = body as { countedQty?: number; notes?: string }
+  const { countedQty, notes } = body as { countedQty?: number | null; notes?: string }
+
+  // countedQty: null = "sayılmadı" (finalize bu kalemi atlar, stok 0'a düşmez —
+  // 0 adet sayıldıyla KARIŞMAZ). Sayı gönderildiyse negatif/NaN reddedilir:
+  // kullanıcı alanı yanlışlıkla silip boş gönderse bile stok yanlışlıkla sıfırlanamaz.
+  let counted: number | null | undefined
+  if (countedQty !== undefined) {
+    if (countedQty === null) {
+      counted = null
+    } else {
+      const n = Number(countedQty)
+      if (!Number.isFinite(n) || n < 0) return err('Sayılan miktar geçersiz (negatif olamaz)', 400)
+      counted = n
+    }
+  }
 
   const updated = await db.stockCountItem.update({
     where: { id: itemId },
     data: {
-      ...(countedQty !== undefined ? { countedQty: Number(countedQty) } : {}),
+      ...(counted !== undefined ? { countedQty: counted } : {}),
       ...(notes !== undefined ? { notes: notes?.trim() || null } : {}),
     },
   })

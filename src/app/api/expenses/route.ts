@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url)
   const category = url.searchParams.get('category') || ''
   const status = url.searchParams.get('status') || ''
+  const search = (url.searchParams.get('search') || '').trim()
   const startDate = url.searchParams.get('startDate') || ''
   const endDate = url.searchParams.get('endDate') || ''
   const limit = parseInt(url.searchParams.get('limit') || '200')
@@ -30,6 +31,15 @@ export async function GET(req: NextRequest) {
     where.date = {}
     if (startDate) (where.date as Record<string, unknown>).gte = new Date(startDate)
     if (endDate) (where.date as Record<string, unknown>).lte = new Date(endDate + 'T23:59:59')
+  }
+  // Arama: açıklama, tedarikçi, fatura no ve kategori (SQLite contains deseni)
+  if (search) {
+    where.OR = [
+      { description: { contains: search } },
+      { vendor: { contains: search } },
+      { invoiceNo: { contains: search } },
+      { category: { contains: search } },
+    ]
   }
 
   const [items, total] = await Promise.all([

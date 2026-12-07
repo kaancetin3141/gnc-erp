@@ -4,6 +4,7 @@ export const SECTORS = [
   'Sağlık',
   'Diş Sağlığı',
   'Güzellik & Bakım',
+  'Veteriner',
   'Restoran & Kafe',
   'Perakende',
   'E-Ticaret',
@@ -12,17 +13,62 @@ export const SECTORS = [
   'Eğitim',
   'Teknoloji & Yazılım',
   'Finans & Muhasebe',
+  'Sigorta',
   'Hukuk',
+  'Danışmanlık',
   'Lojistik & Taşımacılık',
   'Üretim',
   'Tarım & Hayvancılık',
   'Turizm & Otelcilik',
   'Medya & Reklam',
+  'Fotoğraf & Video',
   'Enerji',
   'Tekstil',
+  'Mobilya & Dekorasyon',
+  'Çiçekçilik',
+  'Temizlik Hizmetleri',
   'Gıda & İçecek',
+  'Spor & Fitness',
   'Diğer',
 ] as const
+
+// Sektör (meslek grubu) → emoji — rapor kartları ve listelerde görsel
+// zenginlik için. Tanımsız sektörlerde varsayılan 🏢 kullanılır.
+export const SECTOR_EMOJI: Record<string, string> = {
+  'Sağlık': '🏥',
+  'Diş Sağlığı': '🦷',
+  'Güzellik & Bakım': '💅',
+  'Veteriner': '🐾',
+  'Restoran & Kafe': '🍽️',
+  'Perakende': '🛍️',
+  'E-Ticaret': '🛒',
+  'İnşaat & Gayrimenkul': '🏗️',
+  'Otomotiv': '🚗',
+  'Eğitim': '🎓',
+  'Teknoloji & Yazılım': '💻',
+  'Finans & Muhasebe': '📊',
+  'Sigorta': '🛡️',
+  'Hukuk': '⚖️',
+  'Danışmanlık': '🧠',
+  'Lojistik & Taşımacılık': '🚚',
+  'Üretim': '🏭',
+  'Tarım & Hayvancılık': '🌾',
+  'Turizm & Otelcilik': '🏨',
+  'Medya & Reklam': '📣',
+  'Fotoğraf & Video': '📸',
+  'Enerji': '⚡',
+  'Tekstil': '🧵',
+  'Mobilya & Dekorasyon': '🛋️',
+  'Çiçekçilik': '💐',
+  'Temizlik Hizmetleri': '🧹',
+  'Gıda & İçecek': '🍞',
+  'Spor & Fitness': '🏋️',
+  'Diğer': '🏢',
+}
+
+export function sectorEmoji(sector: string | null | undefined): string {
+  return (sector && SECTOR_EMOJI[sector]) || '🏢'
+}
 
 export const CITIES = [
   'İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Konya', 'Gaziantep',

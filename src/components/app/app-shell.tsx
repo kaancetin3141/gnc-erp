@@ -137,6 +137,7 @@ function AuthenticatedApp() {
       pipeline: 'deals.manage',
       tasks: 'tasks.view',
       chat: 'messages.view',
+      'whatsapp-hub': 'messages.view', // sidebar ile aynı izin (messages.view)
       reports: 'reports.view',
       erp: 'erp.manage',
       quotes: 'erp.manage',

@@ -92,7 +92,7 @@ interface CustomerDetail extends Record<string, unknown> {
 }
 
 const METHOD_LABELS: Record<string, string> = {
-  nakit: 'Nakit', kart: 'Kart', havale: 'Havale/EFT',
+  nakit: 'Nakit', kart: 'Kart', havale: 'Havale/EFT', iade: 'İade',
 }
 
 function agingLabel(days: number | null): { text: string; cls: string } {

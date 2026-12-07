@@ -3,7 +3,7 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 
-// PATCH — hesap düzenle (ad/tip/arşiv)
+// PATCH — hesap düzenle (ad/tip/para birimi/arşiv)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSession(req)
   const authErr = requireAuth(user)
@@ -26,6 +26,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const b = parseFloat(body.initialBalance)
     if (isNaN(b) || b < 0) return err('Geçersiz başlangıç bakiyesi')
     data.initialBalance = b
+  }
+  if (typeof body.currency === 'string' && body.currency.trim()) {
+    const cur = body.currency.trim().toUpperCase()
+    if (!['TRY', 'USD', 'EUR', 'GBP'].includes(cur)) return err('Geçersiz para birimi')
+    data.currency = cur
   }
 
   const account = await db.cashAccount.update({ where: { id }, data })

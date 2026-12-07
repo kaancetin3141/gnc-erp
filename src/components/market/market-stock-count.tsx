@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch } from '@/lib/api-client'
 import { Card, CardContent } from '@/components/ui/card'
@@ -55,6 +55,12 @@ export function MarketStockCount({ marketId }: { marketId: string }) {
   const [creating, setCreating] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
   const [confirmFinalize, setConfirmFinalize] = useState(false)
+  // Sayım girişleri için taslak değerler — her tuş vuruşunda PATCH atmak yerine
+  // onBlur'da tek seferde gönderilir (aşağıdaki commitCount).
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+
+  // Farklı sayım seçilince eski taslaklar temizlenir
+  useEffect(() => { setDrafts({}) }, [selected?.id])
 
   const { data, isLoading } = useQuery({
     queryKey: ['market-stock-counts', marketId],
@@ -101,7 +107,7 @@ export function MarketStockCount({ marketId }: { marketId: string }) {
     }
   }
 
-  async function updateItem(itemId: string, countedQty: number) {
+  async function updateItem(itemId: string, countedQty: number | null) {
     if (!selected) return
     try {
       await apiPatch(`/api/market/${marketId}/stock-counts/${selected.id}/items/${itemId}`, { countedQty })
@@ -109,6 +115,28 @@ export function MarketStockCount({ marketId }: { marketId: string }) {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
     }
+  }
+
+  // Sayım hücresi onBlur ile işlenir: boş bırakılan alan "sayılmadı" demektir ve
+  // countedQty: null gönderir (finalize null'ı atlar — 0 adet sayıldıyla KARIŞMAZ).
+  // Negatif/geçersiz değer hiç gönderilmez.
+  function commitCount(it: StockCountItem) {
+    const raw = drafts[it.id]
+    if (raw === undefined) return // hücreye dokunulmadı
+    const trimmed = raw.trim()
+    if (trimmed === '') {
+      setDrafts((p) => { const n = { ...p }; delete n[it.id]; return n })
+      // Daha önce sayılmışsa "sayılmadı"ya geri çevir; zaten null ise PATCH atma
+      if (it.countedQty !== null) updateItem(it.id, null)
+      return
+    }
+    const v = Number(trimmed)
+    if (!Number.isFinite(v) || v < 0) {
+      toast.error('Sayılan miktar negatif olamaz')
+      return // taslak kalır, kullanıcı düzeltene kadar gönderilmez
+    }
+    setDrafts((p) => { const n = { ...p }; delete n[it.id]; return n })
+    if (v !== it.countedQty) updateItem(it.id, v)
   }
 
   async function finalizeCount() {
@@ -247,8 +275,10 @@ export function MarketStockCount({ marketId }: { marketId: string }) {
                           ) : (
                             <Input
                               type="number"
-                              value={it.countedQty ?? ''}
-                              onChange={(e) => updateItem(it.id, Number(e.target.value) || 0)}
+                              min={0}
+                              value={drafts[it.id] ?? (it.countedQty !== null ? String(it.countedQty) : '')}
+                              onChange={(e) => setDrafts((p) => ({ ...p, [it.id]: e.target.value }))}
+                              onBlur={() => commitCount(it)}
                               className="h-8 w-20 ml-auto text-right"
                               placeholder="—"
                             />

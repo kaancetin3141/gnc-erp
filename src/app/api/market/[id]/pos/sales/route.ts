@@ -120,7 +120,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   for (const item of items) {
     const qty = Number(item.qty ?? 1)
-    if (qty <= 0) continue
+    // NaN ("abc" gibi bozuk girdi) `NaN <= 0` karşılaştırmasından geçer ve satır
+    // toplamlarını kirletirdi; negatif/0 adet de anlamsız — hepsi net 400 ile reddedilir.
+    if (!Number.isFinite(qty) || qty <= 0) {
+      return err(`Geçersiz adet: ${item.barcode ?? item.productId ?? '?'}`, 400)
+    }
 
     let product: { id: string; name: string; price: number; taxRate: number; stock: number } | null = null
     let barcodeCode: string | null = null
@@ -161,18 +165,40 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (lineItems.length === 0) return err('Sepette geçerli ürün yok', 400)
 
+  // Toplam sepet adedi üst sınırı — kopyala-yapıştır/manuel girişle dev sepetleri engeller
+  const totalQty = lineItems.reduce((s, x) => s + x.qty, 0)
+  if (totalQty > 10000) {
+    return err('Toplam sepet adedi 10.000\'i geçemez', 400)
+  }
+
   // Toplamları hesapla
-  const subtotal = lineItems.reduce((s, x) => s + x.lineTotal, 0)
-  const totalDiscount = Number(discount ?? 0)
+  const subtotal = Math.round(lineItems.reduce((s, x) => s + x.lineTotal, 0) * 100) / 100
+  // İndirim doğrulaması: negatif değer fişi şişirir, NaN tüm tutarları kirletir
+  const totalDiscount = Math.round(Number(discount ?? 0) * 100) / 100
+  if (!Number.isFinite(totalDiscount) || totalDiscount < 0) {
+    return err('Geçersiz indirim tutarı (negatif olamaz)', 400)
+  }
+  if (totalDiscount > subtotal) {
+    return err(`İndirim ara toplamı aşamaz (max ${subtotal.toFixed(2)} ₺)`, 400)
+  }
   const taxableBase = Math.max(0, subtotal - totalDiscount)
   // KDV: her satırın taxRate'ine göre (basitleştirilmiş, weighted avg)
-  const taxTotal = lineItems.reduce((s, x) => {
+  const taxTotal = Math.round(lineItems.reduce((s, x) => {
     const ratio = subtotal > 0 ? x.lineTotal / subtotal : 0
     const lineAfterDisc = taxableBase * ratio
     return s + lineAfterDisc - lineAfterDisc / (1 + x.taxRate / 100)
-  }, 0)
+  }, 0) * 100) / 100
   const total = taxableBase
   const payMethod = (paymentMethod ?? 'cash') as string
+
+  // Ödeme tutarı doğrulaması (indirim kontrolüyle aynı format): negatif nakit/kart
+  // tutarı DB'ye yazılır ve Z raporundaki kasayı manipüle eder; NaN tüm raporları kirletir.
+  if (cashAmount !== undefined && (!Number.isFinite(Number(cashAmount)) || Number(cashAmount) < 0)) {
+    return err('Geçersiz nakit tutarı (negatif olamaz)', 400)
+  }
+  if (cardAmount !== undefined && (!Number.isFinite(Number(cardAmount)) || Number(cardAmount) < 0)) {
+    return err('Geçersiz kart tutarı (negatif olamaz)', 400)
+  }
 
   // Ödeme yöntemi kontrol
   let cashAmt = 0

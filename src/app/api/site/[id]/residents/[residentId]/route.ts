@@ -4,12 +4,15 @@ import { getSession, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import bcrypt from 'bcryptjs'
 
-async function checkResidentForUser(residentId: string, tenantId: string) {
+// TENANT İZOLASYONU (S2): sakin bu tenant'a ait mi? (superadmin bypass'lı —
+// H-4: dues/complaints uçlarındaki desenle hizalandı)
+async function checkResidentForUser(residentId: string, tenantId: string, isSuperadmin: boolean) {
   const r = await db.resident.findUnique({
     where: { id: residentId },
     include: { site: true, apartment: { include: { block: true } } },
   })
-  if (!r || r.tenantId !== tenantId) return null
+  if (!r) return null
+  if (r.tenantId !== tenantId && !isSuperadmin) return null
   return r
 }
 
@@ -21,11 +24,17 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; residentId: string }> },
 ) {
   const user = await getSession(req)
-  if (!user || !user.permissions.includes('site.manage')) return err('Bu işlem için yetkiniz yok', 403)
+  // H-4: superadmin bypass'ı — dues/complaints uçlarındaki desenle hizalandı
+  if (!user || (!user.permissions.includes('site.manage') && user.role !== 'superadmin')) {
+    return err('Bu işlem için yetkiniz yok', 403)
+  }
 
-  const { residentId } = await params
-  const resident = await checkResidentForUser(residentId, user.tenantId)
+  const { id, residentId } = await params
+  const resident = await checkResidentForUser(residentId, user.tenantId, user.role === 'superadmin')
   if (!resident) return err('Sakin bulunamadı', 404)
+  // H-6: URL'deki siteId ile sakinin siteId'si uyuşmalı — aksi halde başka
+  // sitenin bağlamında bu sakin manipüle edilebilirdi
+  if (resident.siteId !== id) return err('Sakin bulunamadı', 404)
 
   const body = await req.json()
   const { name, email, phone, password, type, isActive, apartmentId } = body as {
@@ -48,49 +57,77 @@ export async function PATCH(
   }
 
   // Daire değişimi — FK Apartment tarafında (Apartment.residentId)
-  if (apartmentId !== undefined) {
-    // Eski daireden temizle (sakinin ŞU ANKİ dairesi back-relation ile bulunur)
-    if (resident.apartment) {
-      await db.apartment.update({
-        where: { id: resident.apartment.id },
-        data: { residentId: null },
-      })
-    }
-    // Yeni daireye ata
-    if (apartmentId) {
-      const apt = await db.apartment.findUnique({ where: { id: apartmentId } })
-      if (!apt || apt.siteId !== resident.siteId) return err('Daire bu siteye ait değil', 400)
-      // Yeni dairede başkası varsa önce onu boşalt
-      if (apt.residentId && apt.residentId !== residentId) {
-        await db.apartment.update({
-          where: { id: apartmentId },
-          data: { residentId: null },
-        })
-      }
-      await db.apartment.update({
-        where: { id: apartmentId },
-        data: { residentId },
-      })
-    }
+  // Hedef daireyi yazım başlamadan ÖNCE doğrula (eski kod bu kontrolü eski
+  // daireyi boşalttıktan SONRA yapıyordu — hata durumunda sakin daresiz kalıyordu)
+  if (apartmentId) {
+    const apt = await db.apartment.findUnique({ where: { id: apartmentId } })
+    if (!apt || apt.siteId !== resident.siteId) return err('Daire bu siteye ait değil', 400)
   }
 
-  const updated = await db.resident.update({
-    where: { id: residentId },
-    data: {
-      ...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
-      ...(email !== undefined ? { email: email?.trim() || null } : {}),
-      ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
-      ...(password !== undefined && password && password.trim()
-        ? { passwordHash: bcrypt.hashSync(password, 10), password: null }
-        : {}),
-      ...(type === 'kiraci' ? { type: 'kiraci', isOwner: false } : {}),
-      ...(type === 'mal_sahibi' ? { type: 'mal_sahibi', isOwner: true } : {}),
-      ...(typeof isActive === 'boolean' ? { isActive } : {}),
-    },
-    include: {
-      apartment: { select: { id: true, number: true, block: { select: { id: true, name: true } } } },
-    },
-  })
+  // H-6: tüm çok-adımlı yazımlar (eski daireyi boşalt, hedef daireyi boşalt,
+  // ata, sakini güncelle) TEK transaction içinde — yarıda kalma durumunda
+  // sakin daresiz kalmaz, eşzamanlı istekler aynı daireye iki sakin atayamaz
+  let updated
+  try {
+    updated = await db.$transaction(async (tx) => {
+      if (apartmentId !== undefined) {
+        // Eski daireden temizle — sakinin ŞU ANKİ dairesi transaction
+        // içinde taze okunur (yarış koşullarına karşı)
+        const currentApt = await tx.apartment.findFirst({
+          where: { residentId },
+          select: { id: true },
+        })
+        if (currentApt) {
+          await tx.apartment.update({
+            where: { id: currentApt.id },
+            data: { residentId: null },
+          })
+        }
+        // Yeni daireye ata
+        if (apartmentId) {
+          // Hedef dairede başkası varsa önce onu boşalt (mevcut davranış)
+          const target = await tx.apartment.findUnique({
+            where: { id: apartmentId },
+            select: { residentId: true },
+          })
+          if (target?.residentId && target.residentId !== residentId) {
+            await tx.apartment.update({
+              where: { id: apartmentId },
+              data: { residentId: null },
+            })
+          }
+          await tx.apartment.update({
+            where: { id: apartmentId },
+            data: { residentId },
+          })
+        }
+      }
+
+      return await tx.resident.update({
+        where: { id: residentId },
+        data: {
+          ...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
+          ...(email !== undefined ? { email: email?.trim() || null } : {}),
+          ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
+          ...(password !== undefined && password && password.trim()
+            ? { passwordHash: bcrypt.hashSync(password, 10), password: null }
+            : {}),
+          ...(type === 'kiraci' ? { type: 'kiraci', isOwner: false } : {}),
+          ...(type === 'mal_sahibi' ? { type: 'mal_sahibi', isOwner: true } : {}),
+          ...(typeof isActive === 'boolean' ? { isActive } : {}),
+        },
+        include: {
+          apartment: { select: { id: true, number: true, block: { select: { id: true, name: true } } } },
+        },
+      })
+    })
+  } catch (e) {
+    // P2002: Apartment.residentId unique ihlali — eşzamanlı taşıma çakışması
+    if ((e as { code?: string }).code === 'P2002') {
+      return err('Daire ataması çakıştı (sakin başka daireye taşınıyor olabilir), tekrar deneyin', 409)
+    }
+    throw e
+  }
 
   // Audit log'a şifre/hash YAZILMAZ — tam nesne yerine hassas alanlar strip edilir
   const { password: _rPw, passwordHash: _rPh, ...residentSafe } = resident
@@ -111,11 +148,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; residentId: string }> },
 ) {
   const user = await getSession(req)
-  if (!user || !user.permissions.includes('site.manage')) return err('Bu işlem için yetkiniz yok', 403)
+  // H-4: superadmin bypass'ı — dues/complaints uçlarındaki desenle hizalandı
+  if (!user || (!user.permissions.includes('site.manage') && user.role !== 'superadmin')) {
+    return err('Bu işlem için yetkiniz yok', 403)
+  }
 
-  const { residentId } = await params
-  const resident = await checkResidentForUser(residentId, user.tenantId)
+  const { id, residentId } = await params
+  const resident = await checkResidentForUser(residentId, user.tenantId, user.role === 'superadmin')
   if (!resident) return err('Sakin bulunamadı', 404)
+  // H-6: URL'deki siteId ile sakinin siteId'si uyuşmalı
+  if (resident.siteId !== id) return err('Sakin bulunamadı', 404)
 
   await db.resident.delete({ where: { id: residentId } })
 

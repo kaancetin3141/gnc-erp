@@ -4,6 +4,7 @@ import { getSession, requirePermission, requireAuth, ok, err, getVisibilityFilte
 import { writeAuditLog } from '@/lib/auth'
 import { normalizePhone } from '@/lib/format'
 import { hasPermission } from '@/lib/rbac'
+import { normalizeSector } from '@/lib/sector-normalize'
 
 // GET — müşteri listesi (filtreli)
 export async function GET(req: NextRequest) {
@@ -150,7 +151,7 @@ export async function POST(req: NextRequest) {
     data: {
       tenantId: user!.tenantId,
       name,
-      sector: sector || 'Diğer',
+      sector: normalizeSector(sector || undefined),
       segment: segment || 'standart',
       ownerId: ownerId || user!.id,
       source: source || 'manuel',

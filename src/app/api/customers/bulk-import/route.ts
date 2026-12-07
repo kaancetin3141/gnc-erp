@@ -9,6 +9,7 @@ import {
 } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { normalizePhone } from '@/lib/format'
+import { normalizeSector } from '@/lib/sector-normalize'
 
 // İçe aktarılan tek satır — frontend tarafından parse edilmiş hali
 export interface CustomerImportRow {
@@ -169,7 +170,10 @@ export async function POST(req: NextRequest) {
     const segment = VALID_SEGMENTS.includes(raw.segment ?? '')
       ? raw.segment!
       : 'standart'
-    const sector = (raw.sector ?? '').toString().trim() || 'Diğer'
+    // Sektör normalizasyonu — serbest metin kanonik SECTORS değerine
+    // çevrilir (denetim bulgusu: içe aktarılan sektörler filtre sözlüğü
+    // dışında kalıyordu → sessiz ölü filtre)
+    const sector = normalizeSector(raw.sector)
     const country = (raw.country ?? '').toString().trim() || 'TR'
     const source = (raw.source ?? '').toString().trim() || 'manuel'
 

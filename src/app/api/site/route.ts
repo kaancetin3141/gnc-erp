@@ -24,17 +24,31 @@ export async function POST(req: NextRequest) {
   const user = await getSession(req)
   const authErr = requireAuth(user)
   if (authErr) return authErr
+  // YETKİ: site oluşturma yalnız site.manage izni (veya superadmin)
+  if (!user!.permissions.includes('site.manage') && user!.role !== 'superadmin') {
+    return err('Bu işlem için yetkiniz yok', 403)
+  }
 
   const body = await req.json()
   const { name, address, city, district, phone, email, managerName, dueDay, defaultDueAmount, currency } = body
   if (!name) return err('Site adı gerekli', 400)
+
+  // Vade günü doğrulaması: 1-31 aralığı (0 ve 45 gibi değerler ay kaymasına yol açardı)
+  const parsedDueDay = parseInt(dueDay)
+  if (!Number.isFinite(parsedDueDay) || parsedDueDay < 1 || parsedDueDay > 31) {
+    return err('Vade günü 1-31 aralığında olmalı', 400)
+  }
+  const parsedAmount = parseFloat(defaultDueAmount)
+  if (Number.isFinite(parsedAmount) && parsedAmount < 0) {
+    return err('Varsayılan aidat tutarı negatif olamaz', 400)
+  }
 
   const site = await db.site.create({
     data: {
       tenantId: user!.tenantId,
       name, address: address || null, city: city || null, district: district || null,
       phone: phone || null, email: email || null, managerName: managerName || null,
-      dueDay: parseInt(dueDay) || 5, defaultDueAmount: parseFloat(defaultDueAmount) || 0,
+      dueDay: parsedDueDay, defaultDueAmount: Number.isFinite(parsedAmount) ? parsedAmount : 0,
       currency: currency || 'TRY',
     },
   })

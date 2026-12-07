@@ -5,6 +5,8 @@ import {
   getVisibilityFilter, tenantScope,
 } from '@/lib/api-utils'
 import { getTenantSector } from '@/lib/tenant-sector'
+import { normalizeSector } from '@/lib/sector-normalize'
+import { getFxToTry } from '@/lib/fx-server'
 import {
   getCafeReportsData, getMarketReportsData,
   getSiteReportsData, getAppointmentReportsData,
@@ -72,6 +74,7 @@ export async function GET(req: NextRequest) {
     topCustomers: [],
     staleCustomersCount: 0,
     staleCustomers: [],
+    customersBySector: [],
     mapsLeadConversion: {
       totalLeads: 0,
       contactedCount: 0,
@@ -96,6 +99,11 @@ async function getCrmReportsData(
   rangeStart: Date,
   rangeEnd: Date,
 ) {
+  // Kur tablosu — istek başına TEK SEFERDE alınır (fx-server 1 saatlik
+  // in-process cache kullanır; canlı kur erişilemezse kendi fallback
+  // kurlarıyla döner) ve görünürlük sorgusuyla paralel başlatılır.
+  const fxPromise = getFxToTry()
+
   const visFilter = await getVisibilityFilter(user)
 
   // Görünür kullanıcı ID'leri (yoksa undefined → tüm tenant)
@@ -125,16 +133,23 @@ async function getCrmReportsData(
     select: {
       id: true, stage: true, value: true, currency: true, probability: true,
       expectedCloseDate: true, updatedAt: true, ownerId: true, lossReason: true,
-      customer: { select: { id: true, name: true, lastActivityAt: true } },
+      customer: { select: { id: true, name: true, lastActivityAt: true, sector: true } },
     },
   })
 
-  // Pipeline summary: her stage için count + total value (TRY varsayılan)
+  const fx = await fxPromise
+  // Kur dönüşümü — tüm para toplamları TRY bazında (tenant defaultCurrency);
+  // bilinmeyen para birimi TRY varsayılır. Kur tablosu yukarıda tek seferde
+  // alındı; döngü içinde ekstra ağ çağrısı yapılmaz.
+  const toTry = (amount: number, currency: string | null | undefined): number =>
+    amount * (fx.rates[currency || 'TRY'] ?? 1)
+
+  // Pipeline summary: her stage için count + total value (TRY bazında — kur tablosuyla)
   const stageMap = new Map<string, { count: number; totalValue: number }>()
   for (const d of deals) {
     const cur = stageMap.get(d.stage) ?? { count: 0, totalValue: 0 }
     cur.count += 1
-    cur.totalValue += d.value
+    cur.totalValue += toTry(d.value, d.currency)
     stageMap.set(d.stage, cur)
   }
   const pipeline = Array.from(stageMap.entries()).map(([stage, v]) => ({
@@ -160,18 +175,28 @@ async function getCrmReportsData(
     .map(([reason, count]) => ({ reason, count }))
     .sort((a, b) => b.count - a.count)
 
-  // Revenue by month — rangeStart/rangeEnd baz alarak 6 ay penceresi
-  // (Mevcut davranışı koruyoruz — son 6 ay)
+  // Revenue by month — range penceresine saygı duyar (denetim bulgusu:
+  // eski kod her zaman son 6 ayı gösteriyordu; range=1y iken tutarsızdı).
+  // Ay sayısı = rangeStart..rangeEnd arası ay, [1..12] aralığına sıkıştırılır.
   const now = new Date()
+  const monthsBack = Math.min(
+    12,
+    Math.max(
+      1,
+      (now.getFullYear() - rangeStart.getFullYear()) * 12 +
+        (now.getMonth() - rangeStart.getMonth()) +
+        1,
+    ),
+  )
   const revenueByMonth: { month: string; total: number; count: number }[] = []
-  for (let i = 5; i >= 0; i--) {
+  for (let i = monthsBack - 1; i >= 0; i--) {
     const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 1)
     const monthWon = won.filter((d) => {
       const date = d.expectedCloseDate || d.updatedAt
       return date >= monthStart && date < monthEnd
     })
-    const total = monthWon.reduce((sum, d) => sum + d.value, 0)
+    const total = monthWon.reduce((sum, d) => sum + toTry(d.value, d.currency), 0)
     revenueByMonth.push({
       month: `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`,
       total,
@@ -196,7 +221,7 @@ async function getCrmReportsData(
       count: 0,
       lastActivityAt: d.customer.lastActivityAt ? d.customer.lastActivityAt.toISOString() : null,
     }
-    cur.total += d.value
+    cur.total += toTry(d.value, d.currency)
     cur.count += 1
     if (d.customer.lastActivityAt && (!cur.lastActivityAt || d.customer.lastActivityAt.toISOString() > cur.lastActivityAt)) {
       cur.lastActivityAt = d.customer.lastActivityAt.toISOString()
@@ -329,7 +354,7 @@ async function getCrmReportsData(
     if (!d.ownerId) continue
     const cur = wonByOwner.get(d.ownerId) ?? { count: 0, totalValue: 0 }
     cur.count += 1
-    cur.totalValue += d.value
+    cur.totalValue += toTry(d.value, d.currency)
     wonByOwner.set(d.ownerId, cur)
   }
 
@@ -360,17 +385,78 @@ async function getCrmReportsData(
   // Toplam pipeline değeri (açık fırsatlar)
   const totalPipelineValue = deals
     .filter((d) => d.stage !== 'kazanıldı' && d.stage !== 'kaybedildi')
-    .reduce((sum, d) => sum + d.value, 0)
+    .reduce((sum, d) => sum + toTry(d.value, d.currency), 0)
 
-  // Toplam ciro (kazanılan tüm fırsatlar)
-  const totalRevenue = won.reduce((sum, d) => sum + d.value, 0)
+  // Toplam ciro (kazanılan tüm fırsatlar) — TRY bazında
+  const totalRevenue = won.reduce((sum, d) => sum + toTry(d.value, d.currency), 0)
+
+  // ============================================================
+  // MESLEK GRUBU (SEKTÖR) ANALİZİ — denetim bulgusu #1:
+  // Customer.sector alanı toplanıyordu ama HİÇBİR rapor onu kırarak
+  // göstermiyordu. Burada sektör başına: müşteri sayısı, açık fırsat,
+  // pipeline değeri, kazanılan ciro (range içinde), kazanma oranı
+  // hesaplanır. Eski (kanonik olmayan) sektör değerleri okuma
+  // anında normalizeSector() ile kanonik değere eşlenir.
+  // ============================================================
+  const sectorCustomers = await db.customer.findMany({
+    where: customerFilter,
+    select: { id: true, sector: true },
+  })
+  const sectorAgg = new Map<string, {
+    sector: string
+    customerCount: number
+    openDeals: number
+    pipelineValue: number
+    wonRevenue: number
+    wonCount: number
+    lostCount: number
+  }>()
+  for (const c of sectorCustomers) {
+    const key = normalizeSector(c.sector)
+    const cur = sectorAgg.get(key) ?? {
+      sector: key, customerCount: 0, openDeals: 0,
+      pipelineValue: 0, wonRevenue: 0, wonCount: 0, lostCount: 0,
+    }
+    cur.customerCount += 1
+    sectorAgg.set(key, cur)
+  }
+  for (const d of deals) {
+    if (!d.customer) continue
+    const key = normalizeSector(d.customer.sector)
+    const cur = sectorAgg.get(key) ?? {
+      sector: key, customerCount: 0, openDeals: 0,
+      pipelineValue: 0, wonRevenue: 0, wonCount: 0, lostCount: 0,
+    }
+    if (d.stage === 'kazanıldı') {
+      cur.wonCount += 1
+      // Kazanılan ciro yalnızca range penceresindeki fırsatlardan
+      const date = d.expectedCloseDate || d.updatedAt
+      if (date >= rangeStart && date < rangeEnd) {
+        cur.wonRevenue += toTry(d.value, d.currency)
+      }
+    } else if (d.stage === 'kaybedildi') {
+      cur.lostCount += 1
+    } else {
+      cur.openDeals += 1
+      cur.pipelineValue += toTry(d.value, d.currency)
+    }
+    sectorAgg.set(key, cur)
+  }
+  const customersBySector = Array.from(sectorAgg.values())
+    .map((s) => ({
+      ...s,
+      winRate: s.wonCount + s.lostCount > 0
+        ? Math.round((s.wonCount / (s.wonCount + s.lostCount)) * 100)
+        : 0,
+    }))
+    .sort((a, b) => b.customerCount - a.customerCount)
 
   // === ERP Metrikleri ===
   const erpProducts = await db.product.findMany({
     where: { tenantId: user.tenantId },
     select: { id: true, name: true, price: true, currency: true, stock: true, minStock: true, category: true },
   })
-  const stockValue = erpProducts.reduce((s, p) => s + p.price * p.stock, 0)
+  const stockValue = erpProducts.reduce((s, p) => s + toTry(p.price, p.currency) * p.stock, 0)
   const lowStockProducts = erpProducts.filter((p) => p.stock <= p.minStock)
   const outOfStockProducts = erpProducts.filter((p) => p.stock === 0)
 
@@ -382,10 +468,10 @@ async function getCrmReportsData(
   const paidInvoices = erpInvoices.filter((i) => i.status === 'odendi')
   const pendingInvoices = erpInvoices.filter((i) => i.status === 'odeme_bekliyor')
   const overdueInvoices = erpInvoices.filter((i) => i.status === 'odeme_bekliyor' && i.dueDate && new Date(i.dueDate) < new Date())
-  const totalInvoiced = erpInvoices.reduce((s, i) => s + i.total, 0)
-  const totalPaid = paidInvoices.reduce((s, i) => s + i.total, 0)
-  const totalPending = pendingInvoices.reduce((s, i) => s + i.total, 0)
-  const totalOverdue = overdueInvoices.reduce((s, i) => s + i.total, 0)
+  const totalInvoiced = erpInvoices.reduce((s, i) => s + toTry(i.total, i.currency), 0)
+  const totalPaid = paidInvoices.reduce((s, i) => s + toTry(i.total, i.currency), 0)
+  const totalPending = pendingInvoices.reduce((s, i) => s + toTry(i.total, i.currency), 0)
+  const totalOverdue = overdueInvoices.reduce((s, i) => s + toTry(i.total, i.currency), 0)
 
   // Quote metrics
   const erpQuotes = await db.quote.findMany({
@@ -394,7 +480,7 @@ async function getCrmReportsData(
   })
   const pendingQuotes = erpQuotes.filter((q) => q.status === 'taslak' || q.status === 'gonderildi')
   const approvedQuotes = erpQuotes.filter((q) => q.status === 'onaylandi')
-  const totalQuoteValue = erpQuotes.reduce((s, q) => s + q.total, 0)
+  const totalQuoteValue = erpQuotes.reduce((s, q) => s + toTry(q.total, q.currency), 0)
   const quoteConversionRate = erpQuotes.length > 0
     ? Math.round((erpQuotes.filter((q) => q.status === 'faturalandi').length / erpQuotes.length) * 100)
     : 0
@@ -414,13 +500,13 @@ async function getCrmReportsData(
         const id = new Date(inv.paidDate || inv.issueDate)
         return `${id.getFullYear()}-${String(id.getMonth() + 1).padStart(2, '0')}` === monthKey
       })
-      .reduce((s, inv) => s + inv.total, 0)
+      .reduce((s, inv) => s + toTry(inv.total, inv.currency), 0)
     invoiceRevenueByMonth.push({ month: monthName, value: monthValue })
   }
 
   // Top products by stock value
   const topProductsByValue = erpProducts
-    .map((p) => ({ name: p.name, stockValue: p.price * p.stock, stock: p.stock }))
+    .map((p) => ({ name: p.name, stockValue: toTry(p.price, p.currency) * p.stock, stock: p.stock }))
     .sort((a, b) => b.stockValue - a.stockValue)
     .slice(0, 5)
 
@@ -436,6 +522,7 @@ async function getCrmReportsData(
     topCustomers,
     staleCustomersCount,
     staleCustomers,
+    customersBySector,
     mapsLeadConversion: {
       totalLeads: mapsLeads.length,
       contactedCount: mapsContacted,

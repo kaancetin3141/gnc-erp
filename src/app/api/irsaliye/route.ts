@@ -9,10 +9,18 @@ import { writeAuditLog } from '@/lib/auth'
 
 // İrsaliye numarası üret: IRS-2026-001
 // Tenant bazında, yıl bazında sıra no
+// CRM: count+1 kullanılmaz — kayıt silinirse sayaç düşer ve AYNI numara
+// tekrar üretilirdi. Bunun yerine (quotes route'undaki max-bazlı desenle
+// aynı) mevcut en büyük sıra bulunur ve +1 verilir.
 async function generateIrsaliyeNumber(tenantId: string): Promise<string> {
   const year = new Date().getFullYear()
-  const count = await db.irsaliye.count({ where: { tenantId } })
-  return `IRS-${year}-${String(count + 1).padStart(3, '0')}`
+  const last = await db.irsaliye.findFirst({
+    where: { tenantId, number: { startsWith: `IRS-${year}-` } },
+    orderBy: { number: 'desc' },
+    select: { number: true },
+  })
+  const lastSeq = last?.number ? parseInt(last.number.split('-')[2] ?? '0', 10) : 0
+  return `IRS-${year}-${String((isNaN(lastSeq) ? 0 : lastSeq) + 1).padStart(3, '0')}`
 }
 
 const IRS_STATUSES = ['taslak', 'hazir', 'sevk_edildi', 'teslim_edildi', 'iptal']

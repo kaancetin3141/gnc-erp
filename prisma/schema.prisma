@@ -291,11 +291,21 @@ model MapsSearch {
   userId        String?
   user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   query         String
+  // fast-mode tarama parametreleri (google-maps-scraper benzeri iş akışı)
+  keywords      String?  // \n ile birleşik anahtar kelimeler
+  lang          String?
+  zoom          Float?
+  depth         Int?
+  withEmail     Boolean  @default(false)
+  provider      String?  // 'google' | 'osm' | 'fallback'
   city          String?
   country       String   @default("TR")
   radius        Int?
   resultCount   Int      @default(0)
   importedCount Int      @default(0)
+  // Kalıcı sonuç arşivi (repo: results.csv çıktısının DB karşılığı) —
+  // geçmiş aramaların sonuçları sonradan tekrar görüntülenebilir/içe aktarılabilir
+  resultsJson   String?  // MapsResult[] JSON
   createdAt     DateTime @default(now())
 
   leads Lead[]
@@ -863,6 +873,9 @@ model CafeOrder {
 
   items    CafeOrderItem[]
   payments CafePayment[]
+
+  // Denetim CAFE HATA-8: sipariş numarası kafede tekil olmalı (race condition önlemi)
+  @@unique([cafeId, number])
 }
 
 // Sipariş kalemi
@@ -1550,6 +1563,9 @@ model Dues {
 
   @@index([siteId, year, month])
   @@index([status])
+  // Denetim H-2: aynı daireye aynı ay için mükerrer aidat üretimini DB seviyesinde engelle
+  // (API'deki existingSet + transaction savunmasının yanında sert garanti)
+  @@unique([apartmentId, month, year])
 }
 
 // Site personeli (kapıcı, güvenlik, temizlik)

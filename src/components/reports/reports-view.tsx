@@ -41,7 +41,7 @@ import { AgingReportCard } from './aging-report-card'
 import { AppointmentSummaryCards } from './appointment-summary-cards'
 import {
   DEAL_STAGES, ACTIVITY_TYPES, LOSS_REASONS,
-  getLabel,
+  getLabel, sectorEmoji,
 } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { DailyReportView } from '@/components/reports/daily-report'
@@ -75,6 +75,17 @@ interface ReportsData {
     id: string; name: string; city: string | null
     ownerId: string | null; ownerName: string | null
     lastActivityAt: string | null
+  }[]
+  // Meslek grubu (sektör) analizi — denetim bulgusu #1 ile eklendi
+  customersBySector?: {
+    sector: string
+    customerCount: number
+    openDeals: number
+    pipelineValue: number
+    wonRevenue: number
+    wonCount: number
+    lostCount: number
+    winRate: number
   }[]
   mapsLeadConversion: {
     totalLeads: number
@@ -592,7 +603,7 @@ function CrmReports({ data, openCustomer }: { data: ReportsData; openCustomer: (
             'Kazanma Oranı (%)': r.winRate,
           })),
           'temsilci-performans.xls',
-          'Temesilci Performansı',
+          'Temsilci Performansı',
         )}
       />
 
@@ -624,7 +635,44 @@ function CrmReports({ data, openCustomer }: { data: ReportsData; openCustomer: (
         )}
       />
 
-      {/* ===== SECTION 9 — STALE CUSTOMERS ===== */}
+      {/* ===== SECTION 9 — MESLEK GRUBU (SEKTÖR) ANALİZİ ===== */}
+      {data.customersBySector && data.customersBySector.length > 0 && (
+        <SectorAnalysisCard
+          rows={data.customersBySector}
+          onExportCsv={() => exportCSV(
+            data.customersBySector!.map((s, i) => ({
+              'Sıra': i + 1,
+              'Meslek Grubu': s.sector,
+              'Müşteri Sayısı': s.customerCount,
+              'Açık Fırsat': s.openDeals,
+              'Pipeline Değeri (TRY)': s.pipelineValue,
+              'Kazanılan Ciro (TRY)': s.wonRevenue,
+              'Kazanılan Fırsat': s.wonCount,
+              'Kaybedilen Fırsat': s.lostCount,
+              'Kazanma Oranı (%)': s.winRate,
+            })),
+            'meslek-grubu-analizi.csv',
+            'Meslek Grubu Analizi',
+          )}
+          onExportXlsx={() => exportXLSX(
+            data.customersBySector!.map((s, i) => ({
+              'Sıra': i + 1,
+              'Meslek Grubu': s.sector,
+              'Müşteri Sayısı': s.customerCount,
+              'Açık Fırsat': s.openDeals,
+              'Pipeline Değeri (TRY)': s.pipelineValue,
+              'Kazanılan Ciro (TRY)': s.wonRevenue,
+              'Kazanılan Fırsat': s.wonCount,
+              'Kaybedilen Fırsat': s.lostCount,
+              'Kazanma Oranı (%)': s.winRate,
+            })),
+            'meslek-grubu-analizi.xls',
+            'Meslek Grubu Analizi',
+          )}
+        />
+      )}
+
+      {/* ===== SECTION 9b — STALE CUSTOMERS ===== */}
       <StaleCustomersCard
         stale={data.staleCustomers}
         staleCount={data.staleCustomersCount}
@@ -2015,7 +2063,196 @@ function TopCustomersCard({
 }
 
 // ============================================================
-// Bölüm 9 — İletişimsiz Müşteriler
+// Bölüm 9 — Meslek Grubu (Sektör) Analizi
+// Denetim bulgusu #1: Customer.sector toplanıyor ama hiçbir
+// rapor onu kırarak göstermiyordu. Bu kart sektör başına müşteri
+// sayısı, pipeline, kazanılan ciro ve kazanma oranını gösterir.
+// ============================================================
+function SectorAnalysisCard({
+  rows, onExportCsv, onExportXlsx,
+}: {
+  rows: NonNullable<ReportsData['customersBySector']>
+  onExportCsv: () => void
+  onExportXlsx: () => void
+}) {
+  // Top N + "diğerleri" toplanarak grafik kalabalık olmaz
+  const TOP_N = 8
+  const sorted = [...rows].sort((a, b) => b.customerCount - a.customerCount)
+  const top = sorted.slice(0, TOP_N)
+  const rest = sorted.slice(TOP_N)
+
+  const chartData = rest.length > 0
+    ? [
+        ...top.map((s) => ({ name: s.sector, müşteri: s.customerCount, ciro: s.wonRevenue })),
+        {
+          name: `Diğer (${rest.length})`,
+          müşteri: rest.reduce((s, r) => s + r.customerCount, 0),
+          ciro: rest.reduce((s, r) => s + r.wonRevenue, 0),
+        },
+      ]
+    : top.map((s) => ({ name: s.sector, müşteri: s.customerCount, ciro: s.wonRevenue }))
+
+  const maxCustomers = Math.max(...chartData.map((c) => c.müşteri), 1)
+  const totalCustomers = rows.reduce((s, r) => s + r.customerCount, 0)
+  const totalWonRevenue = rows.reduce((s, r) => s + r.wonRevenue, 0)
+  const totalPipeline = rows.reduce((s, r) => s + r.pipelineValue, 0)
+
+  // Sektör → renk paleti (tutumlu, indigo/mavi dışı)
+  const SECTOR_COLORS = [
+    '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#f97316',
+    '#84cc16', '#e11d48', '#a3a3a3', '#d946ef', '#78716c',
+  ]
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/30 flex items-center justify-center">
+                <Building2 className="w-4 h-4 text-teal-600" />
+              </div>
+              <CardTitle>Meslek Grubu Analizi</CardTitle>
+            </div>
+            <CardDescription>
+              Sektör bazlı müşteri portföyü — {rows.length} meslek grubu,{' '}
+              {totalCustomers} müşteri, {formatCurrency(totalPipeline)} pipeline
+            </CardDescription>
+          </div>
+          <ExportButtons onCsv={onExportCsv} onXlsx={onExportXlsx} />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Özet şeridi */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-xs text-muted-foreground">Toplam Müşteri</div>
+            <div className="text-xl font-bold">{totalCustomers}</div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-xs text-muted-foreground">Meslek Grubu</div>
+            <div className="text-xl font-bold">{rows.length}</div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-xs text-muted-foreground">Kazanılan Ciro</div>
+            <div className="text-xl font-bold text-emerald-600">
+              {formatCurrency(totalWonRevenue)}
+            </div>
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <div className="text-xs text-muted-foreground">Açık Pipeline</div>
+            <div className="text-xl font-bold text-amber-600">
+              {formatCurrency(totalPipeline)}
+            </div>
+          </div>
+        </div>
+
+        {/* Müşteri sayısı bar chart */}
+        <div>
+          <h4 className="text-sm font-semibold mb-3 flex items-center gap-1.5">
+            <BarChart3 className="w-4 h-4 text-muted-foreground" />
+            Müşteri Sayısına Göre Meslek Grupları
+          </h4>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 4, right: 8, left: 8, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10 }}
+                  interval={0}
+                  angle={-25}
+                  textAnchor="end"
+                  height={52}
+                />
+                <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                <Tooltip
+                  formatter={(value: number, name: string) =>
+                    name === 'müşteri' ? [value, 'Müşteri'] : [formatCurrency(value), 'Kazanılan Ciro']
+                  }
+                />
+                <Bar dataKey="müşteri" radius={[4, 4, 0, 0]}>
+                  {chartData.map((_, i) => (
+                    <Cell key={i} fill={SECTOR_COLORS[i % SECTOR_COLORS.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Detay tablosu */}
+        <div className="rounded-lg border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/40">
+                <TableHead>Meslek Grubu</TableHead>
+                <TableHead className="text-right">Müşteri</TableHead>
+                <TableHead className="text-right hidden sm:table-cell">Açık Fırsat</TableHead>
+                <TableHead className="text-right hidden md:table-cell">Pipeline</TableHead>
+                <TableHead className="text-right">Kazanılan Ciro</TableHead>
+                <TableHead className="text-right hidden lg:table-cell">Kazanma Oranı</TableHead>
+                <TableHead className="w-28 hidden xl:table-cell">Payı</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sorted.map((s, i) => (
+                <TableRow key={s.sector}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: SECTOR_COLORS[i % SECTOR_COLORS.length] }}
+                      />
+                      <span className="font-medium">{sectorEmoji(s.sector)} {s.sector}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-sm font-semibold">
+                    {s.customerCount}
+                  </TableCell>
+                  <TableCell className="text-right hidden sm:table-cell font-mono text-sm">
+                    {s.openDeals}
+                  </TableCell>
+                  <TableCell className="text-right hidden md:table-cell text-amber-600 font-mono text-sm">
+                    {formatCurrency(s.pipelineValue)}
+                  </TableCell>
+                  <TableCell className="text-right text-emerald-600 font-mono text-sm">
+                    {formatCurrency(s.wonRevenue)}
+                  </TableCell>
+                  <TableCell className="text-right hidden lg:table-cell">
+                    <span
+                      className={cn(
+                        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                        s.winRate >= 60
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : s.winRate >= 30
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                            : 'bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {s.wonCount + s.lostCount > 0 ? `%${s.winRate}` : '—'}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden xl:table-cell">
+                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-teal-400 to-emerald-500 rounded-full"
+                        style={{ width: `${(s.customerCount / maxCustomers) * 100}%` }}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ============================================================
+// Bölüm 9b — İletişimsiz Müşteriler
 // ============================================================
 function StaleCustomersCard({
   stale, staleCount, onOpenCustomer, onExportCsv, onExportXlsx,

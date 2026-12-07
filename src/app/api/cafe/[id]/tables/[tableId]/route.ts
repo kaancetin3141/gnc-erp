@@ -104,6 +104,28 @@ export async function DELETE(
   const table = await db.cafeTable.findUnique({ where: { id: tableId } })
   if (!table || table.cafeId !== id) return err('Masa bulunamadı', 404)
 
+  // AKTİF SİPARİŞ KORUMASI: masada açık/hazırlanan/hazır adisyon varsa silme engellenir.
+  // onDelete: SetNull ile adisyon masasız kalır, boşaltma mantığı çalışmaz, hesap havada asılı kalırdı.
+  const openOrder = await db.cafeOrder.findFirst({
+    where: { tableId, status: { in: ['acik', 'hazirlaniyor', 'hazir'] } },
+    select: { number: true },
+  })
+  if (openOrder) {
+    return err(`Bu masada açık adisyon var (${openOrder.number}) — önce ödemeyi alın veya iptal edin`, 409)
+  }
+
+  // Yaklaşan aktif rezervasyon uyarısı (silme engellenmez ama raporlanır)
+  const upcomingRes = await db.cafeReservation.count({
+    where: {
+      tableId,
+      status: { in: ['bekliyor', 'onaylandi'] },
+      date: { gte: new Date() },
+    },
+  })
+  if (upcomingRes > 0) {
+    return err(`Bu masaya ait ${upcomingRes} yaklaşan rezervasyon var — önce rezervasyonları iptal edin`, 409)
+  }
+
   await db.cafeTable.delete({ where: { id: tableId } })
 
   // Kafe tableCount senkronize et

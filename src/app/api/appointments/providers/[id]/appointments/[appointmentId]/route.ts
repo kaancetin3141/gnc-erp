@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
-import { timeOffCoversRange, timeOffLabel } from '@/lib/appointment-timeoff'
+import { timeOffCoversRange, timeOffLabel, findClosureConflict } from '@/lib/appointment-timeoff'
 import { getAppointmentContext, hasNoScope } from '@/lib/appointment-perms'
 
 // PATCH — randevu güncelle (durum + tüm düzenleme alanları)
@@ -159,8 +159,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         return err(`Personel bu saatte izinli (${timeOffLabel(hit)}) — randevu izinli personele taşınamaz`, 409)
       }
     }
+
+    // İŞLETME TATİLİ KONTROLÜ (POST'taki kuralın PATCH karşılığı):
+    // POST "force bile aşamaz" derken PATCH'te kontrol yoktu — sürükle-bırak ve
+    // doğrudan API çağrısıyla randevu tatil gününe sessizce taşınabiliyordu.
+    const closures = await db.providerClosure.findMany({
+      where: {
+        providerId: id,
+        date: {
+          gte: new Date(effStart.getTime() - 24 * 60 * 60_000),
+          lte: new Date(newEnd.getTime() + 24 * 60 * 60_000),
+        },
+      },
+    })
+    const closureHit = findClosureConflict(closures, effStart.getTime(), newEnd.getTime())
+    if (closureHit) {
+      return err(`İşletme bu saatte kapalı (${timeOffLabel(closureHit)}) — randevu tatil gününe taşınamaz`, 409)
+    }
   }
-  if (service && serviceId !== undefined) updateData.price = service.price
+  // Fiyat kuralı: hizmet değiştiyse yeni fiyat, KALDIRILDIYSA 0 (eski fiyat kalırdı)
+  if (serviceId !== undefined) {
+    updateData.price = service ? service.price : 0
+  }
 
   const updated = await db.appointment.update({
     where: { id: appointmentId },

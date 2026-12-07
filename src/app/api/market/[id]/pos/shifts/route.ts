@@ -52,6 +52,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const body = await req.json()
   const { openingCash, notes } = body as { openingCash?: number; notes?: string }
 
+  // Negatif/NaN açılış nakdi Z raporundaki tüm nakit farklarını sapıtır
+  const openingCashNum = Number(openingCash ?? 0)
+  if (!Number.isFinite(openingCashNum) || openingCashNum < 0) {
+    return err('Geçersiz açılış nakdi (negatif olamaz)', 400)
+  }
+
   // Vardiya numarası: V-001, V-002...
   const count = await db.posShift.count({ where: { marketId: id } })
   const number = `V-${String(count + 1).padStart(3, '0')}`
@@ -62,7 +68,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       userId: user!.id,
       number,
       status: 'acik',
-      openingCash: Number(openingCash ?? 0),
+      openingCash: openingCashNum,
       notes: notes?.trim() || null,
     },
   })
@@ -115,7 +121,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return s + (r.sale.cashAmount || 0) * (r.totalAmount / (r.sale.total || 1))
     }, 0)
 
-    const expectedCash = openShift.openingCash + salesCash - returnsCash
+    // Bu vardiyada kasaya giren veresiye nakit tahsilatları — tekil kapatma route'u
+    // ([shiftId]/route.ts) ile AYNI formül kullanılır: bu para fiziken çekmecededir,
+    // beklenen nakite eklenmezse bulk kapatma sahte nakit farkı üretirdi.
+    const creditCollections = await db.creditEntry.aggregate({
+      where: { posShiftId: openShift.id, type: 'odeme', method: 'nakit' },
+      _sum: { amount: true },
+    })
+    const collectedCash = creditCollections._sum.amount ?? 0
+
+    const expectedCash = openShift.openingCash + salesCash - returnsCash + collectedCash
     const actualClose = Number(closingCash ?? 0)
     const difference = actualClose - expectedCash
 

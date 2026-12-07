@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiGet, apiPatch, qk } from '@/lib/api-client'
 import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/utils'
 import { CURRENCIES, CURRENCY_RATES, COUNTRIES } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/lib/format'
+import type { SessionUser } from '@/types'
 
 import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
@@ -58,8 +59,19 @@ interface UsersResponse {
 }
 
 // ─── Şirket sekmesi ───────────────────────────────────────────────
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Kayıttan sonra oturum verisini sunucudan tazele — tenant değişiklikleri
+// (ör. varsayılan para birimi) yan panel ve plan kartına yansısın
+function refreshSessionUser() {
+  apiGet<{ user: SessionUser }>('/api/auth/session')
+    .then((res) => useAppStore.getState().refreshUser(res.user))
+    .catch(() => {})
+}
+
 function CompanyTab() {
   const { user } = useAppStore()
+  const queryClient = useQueryClient()
   const { data } = useQuery({
     queryKey: qk.users,
     queryFn: () => apiGet<UsersResponse>('/api/users'),
@@ -70,6 +82,57 @@ function CompanyTab() {
   const [country, setCountry] = useState(user?.tenant.country ?? 'TR')
   const [contactEmail, setContactEmail] = useState(user?.email ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
+  const [savingCompany, setSavingCompany] = useState(false)
+  const [hydrated, setHydrated] = useState(false)
+
+  // Kayıtlı ayarlar — GET /api/settings kayıt yoksa Tenant/kullanıcı
+  // başlangıç değerleriyle döner; ilk veri geldiğinde form doldurulur
+  const { data: settings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => apiGet<Record<string, string>>('/api/settings'),
+  })
+
+  useEffect(() => {
+    if (settings && !hydrated) {
+      setCompanyName(settings['company_name'] || user?.tenant.name || '')
+      setCountry(settings['company_country'] || user?.tenant.country || 'TR')
+      setContactEmail(settings['company_email'] || user?.email || '')
+      setPhone(settings['company_phone'] || user?.phone || '')
+      setHydrated(true)
+    }
+  }, [settings, hydrated, user])
+
+  const saveCompany = async () => {
+    const name = companyName.trim()
+    const email = contactEmail.trim()
+    if (name.length < 2) {
+      toast.error('Kaydedilemedi', { description: 'Şirket adı en az 2 karakter olmalıdır.' })
+      return
+    }
+    if (email && !EMAIL_RE.test(email)) {
+      toast.error('Kaydedilemedi', { description: 'Geçerli bir e-posta adresi girin.' })
+      return
+    }
+    setSavingCompany(true)
+    try {
+      const entries: [string, string][] = [
+        ['company_name', name],
+        ['company_country', country],
+        ['company_email', email],
+        ['company_phone', phone.trim()],
+      ]
+      for (const [key, value] of entries) {
+        await apiPatch('/api/settings', { key, value })
+      }
+      toast.success('Kaydedildi', { description: 'Şirket bilgileri güncellendi.' })
+      queryClient.invalidateQueries({ queryKey: ['settings'] })
+      refreshSessionUser()
+    } catch (e) {
+      toast.error('Kaydedilemedi', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setSavingCompany(false)
+    }
+  }
 
   if (!user) return null
   const plan = planBadge(user.tenant.plan)
@@ -121,9 +184,15 @@ function CompanyTab() {
           <div className="flex justify-end">
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={() => toast.success('Ayarlar kaydedildi', { description: 'Şirket bilgileri güncellendi.' })}
+              onClick={saveCompany}
+              disabled={savingCompany}
             >
-              <Save className="w-4 h-4 mr-1.5" /> Kaydet
+              {savingCompany ? (
+                <div className="w-4 h-4 mr-1.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-1.5" />
+              )}
+              {savingCompany ? 'Kaydediliyor…' : 'Kaydet'}
             </Button>
           </div>
         </CardContent>
@@ -182,7 +251,37 @@ function CompanyTab() {
 // ─── Para Birimi sekmesi ──────────────────────────────────────────
 function CurrencyTab() {
   const { user } = useAppStore()
+  const queryClient = useQueryClient()
   const [defaultCurrency, setDefaultCurrency] = useState(user?.tenant.defaultCurrency ?? 'TRY')
+  const [savingCurrency, setSavingCurrency] = useState(false)
+  const [hydrated, setHydrated] = useState(false)
+
+  const { data: settings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => apiGet<Record<string, string>>('/api/settings'),
+  })
+
+  useEffect(() => {
+    if (settings && !hydrated) {
+      setDefaultCurrency(settings['default_currency'] || user?.tenant.defaultCurrency || 'TRY')
+      setHydrated(true)
+    }
+  }, [settings, hydrated, user])
+
+  const saveCurrency = async () => {
+    setSavingCurrency(true)
+    try {
+      await apiPatch('/api/settings', { key: 'default_currency', value: defaultCurrency })
+      toast.success('Kaydedildi', { description: `Varsayılan para birimi: ${defaultCurrency}` })
+      queryClient.invalidateQueries({ queryKey: ['settings'] })
+      // Tenant.defaultCurrency sunucuda güncellendi → oturum verisini tazele
+      refreshSessionUser()
+    } catch (e) {
+      toast.error('Kaydedilemedi', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setSavingCurrency(false)
+    }
+  }
 
   if (!user) return null
 
@@ -232,9 +331,15 @@ function CurrencyTab() {
           <div className="flex justify-end">
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={() => toast.success('Ayarlar kaydedildi', { description: `Varsayılan para birimi: ${defaultCurrency}` })}
+              onClick={saveCurrency}
+              disabled={savingCurrency}
             >
-              <Save className="w-4 h-4 mr-1.5" /> Kaydet
+              {savingCurrency ? (
+                <div className="w-4 h-4 mr-1.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-1.5" />
+              )}
+              {savingCurrency ? 'Kaydediliyor…' : 'Kaydet'}
             </Button>
           </div>
         </CardContent>

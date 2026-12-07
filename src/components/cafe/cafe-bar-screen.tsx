@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { formatRelative } from '@/lib/format'
 import {
   GlassWater, Clock, CheckCircle2, ChefHat, Bell, ChevronDown,
-  ChevronUp, FileText, Coffee, AlertCircle,
+  ChevronUp, FileText, Coffee, AlertCircle, Check,
 } from 'lucide-react'
 
 // ============================================================
@@ -257,6 +257,21 @@ export function CafeBarScreen({ cafeId }: { cafeId: string }) {
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                         Hazır
+                      </Button>
+                    )}
+                    {/* HATA-4: 'hazir' durumdaki bar kalemi için aksiyon butonu
+                        yoktu — kalem kuyrukta takılıyordu. Servis edildiğinde
+                        kalem kuyruktan düşer (servis_edildi filtreleniyor). */}
+                    {item.status === 'hazir' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1 h-8 border-teal-300 text-teal-700 hover:bg-teal-50 hover:text-teal-800 dark:border-teal-800 dark:text-teal-400 dark:hover:bg-teal-950/30"
+                        disabled={updating === item.id}
+                        onClick={() => handleUpdateItem(order.id, item.id, 'servis_edildi')}
+                      >
+                        <Check className="w-3.5 h-3.5 mr-1" />
+                        Servis Edildi
                       </Button>
                     )}
                   </div>

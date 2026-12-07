@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # GNC CRM — SQLite veritabanı yedekleme scripti (cron; eski Job ID: 430621)
 # db/custom.db -> db/backups/custom-<timestamp>.db  (son 20 yedek saklanır)
-# DAYANIKLILIK (sandbox sıfırlama bulgusu): git takibi OLMAYAN dosyalar ortam
-# sıfırlanınca siliniyor (2026-10-26 olayı: db/ + db/backups/ tamamen yok oldu,
-# DB boş şemayla geri geldi). Bu yüzden son yedek AYRICA db/backups/latest.db
-# olarak yazılır ve git'e commit edilir — .gitignore bu tek dosyaya istisna
-# tanır. Ortam sıfırlansa bile git geçmişinden kurtarılabilir:
-#   git show HEAD:db/backups/latest.db > db/backups/kurtarilan.db
+# DAYANIKLILIK NOTU (7 Ara 2026 güncellemesi): Bu repo PUBLIC olduğu için
+# latest.db'in git'e commit edilmesi müşteri verisi sızıntısıydı; repo sahibi
+# dosyayı repodan çıkardı ve .gitignore'daki istisnayı kaldırdı. Bu script
+# artık latest.db'i YALNIZCA YEREL kopya olarak yazar — git'e ASLA göndermez.
+# Ortam sıfırlamalarına karşı ek sigorta: eski git geçmişi 'local-history'
+# dalında korunur (kurtarma: git show local-history:db/backups/latest.db
+# > db/backups/kurtarilan.db). Kalıcı çözüm önerisi: repoyu private yapmak.
 set -u
 
 SRC_DIR="/home/z/my-project/db"
@@ -44,22 +45,12 @@ ls -1t "$DEST_DIR"/custom-*.db 2>/dev/null | tail -n +$((KEEP + 1)) | while read
   rm -f "$old" "$old-wal" "$old-shm"
 done
 
-# --- Kalıcı kopya: git takipli latest.db (sandbox sıfırlama sigortası) ---
+# --- Yerel kalıcı kopya: db/backups/latest.db (git'e GÖNDERİLMEZ) ---
+# Repo public olduğu için DB içeriği GitHub'a asla girmez (bkz. başlık notu).
+# .gitignore db/backups/ dizinini tamamen yok sayar; commit denemesi YOK.
 LATEST="$DEST_DIR/latest.db"
 if cp "$SRC" "$LATEST"; then
-  # git varsa best-effort commit (başarısızlık yedeklemeyi bozmaz)
-  if git -C /home/z/my-project rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    if ! git -C /home/z/my-project check-ignore -q "$LATEST"; then
-      git -C /home/z/my-project add "$LATEST" 2>/dev/null
-      if ! git -C /home/z/my-project diff --cached --quiet 2>/dev/null; then
-        git -C /home/z/my-project commit -m "chore(db): otomatik yedek $TS" \
-          --no-verify -q 2>/dev/null \
-          && echo "GIT: latest.db commit'lendi (kalıcı kopya güncel)"
-      fi
-    else
-      echo "UYARI: $LATEST git tarafından yok sayılıyor — .gitignore kontrol edin"
-    fi
-  fi
+  echo "LATEST: Yerel kopya güncellendi (git'e gönderilmez — repo public)"
 else
   echo "UYARI: Kalıcı kopya (latest.db) yazılamadı"
 fi

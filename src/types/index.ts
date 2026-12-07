@@ -239,6 +239,12 @@ export interface MapsSearch {
   userId: string | null
   user?: { id: string; name: string } | null
   query: string
+  keywords?: string | null
+  lang?: string | null
+  zoom?: number | null
+  depth?: number | null
+  withEmail?: boolean
+  provider?: string | null
   city: string | null
   country: string
   radius: number | null
@@ -255,6 +261,10 @@ export interface MapsResult {
   city: string
   phone: string | null
   web: string | null
+  email?: string | null
+  cid?: string
+  link?: string
+  keyword?: string
   rating: number | null
   reviewCount: number | null
   lat: number

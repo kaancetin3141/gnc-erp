@@ -15,14 +15,15 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDate, toCSV, downloadFile } from '@/lib/format'
 import {
   Plus, Users, Wallet, UserCheck, CalendarOff, Trash2, Pencil,
-  Check, X, Search, Briefcase, CalendarDays, ChevronLeft, ChevronRight, Clock,
+  Check, X, Search, Briefcase, CalendarDays, ChevronLeft, ChevronRight, Clock, Download, Database,
 } from 'lucide-react'
 
 interface HrEmployee {
@@ -116,6 +117,7 @@ export function HrView() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [demoOpen, setDemoOpen] = useState(false)
 
   const [leaveForm, setLeaveForm] = useState({ employeeId: '', type: 'yillik', startDate: '', endDate: '', reason: '' })
 
@@ -291,6 +293,56 @@ export function HrView() {
     }
   }
 
+  // Bordro (personel) listesini CSV olarak indir
+  function exportPayroll() {
+    const rows = employees.map((e) => ({
+      'Ad Soyad': e.name,
+      'Pozisyon': e.position,
+      'Departman': e.department ?? '',
+      'Telefon': e.phone ?? '',
+      'E-posta': e.email ?? '',
+      'İşe Giriş': e.hireDate ? formatDate(e.hireDate) : '',
+      'Aylık Maaş (₺)': e.monthlySalary ?? '',
+      'Durum': e.status === 'active' ? 'Aktif' : 'Pasif',
+    }))
+    downloadFile(toCSV(rows), 'personel-bordro.csv')
+    toast.success('Bordro listesi dışa aktarıldı')
+  }
+
+  // İzin taleplerini CSV olarak indir
+  function exportLeaves() {
+    const rows = leaves.map((l) => ({
+      'Personel': l.employee.name,
+      'Pozisyon': l.employee.position,
+      'İzin Tipi': LEAVE_TYPES[l.type] ?? l.type,
+      'Başlangıç': formatDate(l.startDate),
+      'Bitiş': formatDate(l.endDate),
+      'Gün Sayısı': l.days,
+      'Gerekçe': l.reason ?? '',
+      'Durum': (LEAVE_STATUS[l.status] ?? LEAVE_STATUS.pending).label,
+      'Karar Notu': l.decisionNote ?? '',
+    }))
+    downloadFile(toCSV(rows), 'izin-talepleri.csv')
+    toast.success('İzin talepleri dışa aktarıldı')
+  }
+
+  // Örnek İK verisi yükle (POST /api/hr/demo — hr.manage yetkisi gerekir)
+  async function loadDemoData() {
+    setBusy('demo')
+    try {
+      await apiPost('/api/hr/demo')
+      toast.success('Örnek İK verileri yüklendi')
+      qc.invalidateQueries({ queryKey: ['hr-employees'] })
+      qc.invalidateQueries({ queryKey: ['hr-leaves'] })
+      qc.invalidateQueries({ queryKey: ['hr-shifts'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Örnek veri yüklenemedi')
+    } finally {
+      setBusy(null)
+      setDemoOpen(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Özet */}
@@ -345,16 +397,31 @@ export function HrView() {
             </TabsTrigger>
             <TabsTrigger value="shifts" className="text-xs">Vardiya Planı</TabsTrigger>
           </TabsList>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {tab === 'employees' && (
-              <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={openNew}>
-                <Plus className="w-4 h-4 mr-1" /> Personel Ekle
-              </Button>
+              <>
+                <Button size="sm" variant="outline" onClick={exportPayroll} disabled={employees.length === 0} title="Personel/bordro listesini CSV olarak indir">
+                  <Download className="w-4 h-4 mr-1" /> Dışa Aktar
+                </Button>
+                {canManage && !isLoading && employees.length === 0 && !search && !statusFilter && (
+                  <Button size="sm" variant="outline" onClick={() => setDemoOpen(true)} disabled={busy === 'demo'}>
+                    <Database className="w-4 h-4 mr-1" /> Örnek Veri Yükle
+                  </Button>
+                )}
+                <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={openNew}>
+                  <Plus className="w-4 h-4 mr-1" /> Personel Ekle
+                </Button>
+              </>
             )}
             {tab === 'leaves' && (
-              <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setLeaveOpen(true)}>
-                <Plus className="w-4 h-4 mr-1" /> İzin Talebi
-              </Button>
+              <>
+                <Button size="sm" variant="outline" onClick={exportLeaves} disabled={leaves.length === 0} title="İzin taleplerini CSV olarak indir">
+                  <Download className="w-4 h-4 mr-1" /> Dışa Aktar
+                </Button>
+                <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setLeaveOpen(true)}>
+                  <Plus className="w-4 h-4 mr-1" /> İzin Talebi
+                </Button>
+              </>
             )}
             {tab === 'shifts' && canManage && (
               <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setShiftOpen(true)}>
@@ -494,7 +561,10 @@ export function HrView() {
               ) : employees.length === 0 ? (
                 <div className="p-10 text-center text-sm text-muted-foreground">
                   <Briefcase className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                  Henüz personel kaydı yok. &quot;Personel Ekle&quot; ile ilk çalışanı tanımlayın.
+                  Henüz personel kaydı yok.{' '}
+                  {canManage
+                    ? '"Personel Ekle" ile ilk çalışanı tanımlayın ya da "Örnek Veri Yükle" ile demo veriyle başlayın.'
+                    : '"Personel Ekle" ile ilk çalışanı tanımlayın.'}
                 </div>
               ) : (
                 <div className="max-h-[480px] overflow-y-auto custom-scroll">
@@ -759,6 +829,24 @@ export function HrView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ÖRNEK VERİ ONAYI */}
+      <AlertDialog open={demoOpen} onOpenChange={setDemoOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Örnek veri yüklensin mi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              3 örnek personel, örnek izin talepleri ve bu haftanın vardiya planı oluşturulacak. Bu işlem yalnızca firmada personel kaydı bulunmadığında çalışır.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction onClick={loadDemoData} disabled={busy === 'demo'}>
+              Yükle
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

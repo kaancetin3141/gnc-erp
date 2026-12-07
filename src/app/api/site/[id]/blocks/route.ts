@@ -2,9 +2,12 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, ok, err } from '@/lib/api-utils'
 
-async function checkSite(siteId: string, tenantId: string) {
+// TENANT İZOLASYONU (S2): site bu tenant'a ait mi? (superadmin bypass'lı —
+// H-4: dues/complaints uçlarındaki desenle hizalandı)
+async function checkSite(siteId: string, tenantId: string, isSuperadmin: boolean) {
   const site = await db.site.findUnique({ where: { id: siteId } })
-  if (!site || site.tenantId !== tenantId) return null
+  if (!site) return null
+  if (site.tenantId !== tenantId && !isSuperadmin) return null
   return site
 }
 
@@ -13,10 +16,13 @@ async function checkSite(siteId: string, tenantId: string) {
 // ============================================================
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSession(req)
-  if (!user || !user.permissions.includes('site.view')) return err('Bu modül için yetkiniz yok', 403)
+  // H-4: superadmin bypass'ı — dues/complaints uçlarındaki desenle hizalandı
+  if (!user || (!user.permissions.includes('site.view') && user.role !== 'superadmin')) {
+    return err('Bu modül için yetkiniz yok', 403)
+  }
 
   const { id } = await params
-  const site = await checkSite(id, user.tenantId)
+  const site = await checkSite(id, user.tenantId, user.role === 'superadmin')
   if (!site) return err('Site bulunamadı', 404)
 
   const blocks = await db.block.findMany({
@@ -33,6 +39,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   })
 
+  // Sayısal daire sıralaması: string orderBy "10" < "2" sıraladığı için
+  // her bloğun daireleri JS tarafında localeCompare(numeric) ile sıralanır.
+  for (const b of blocks) {
+    b.apartments.sort((x, y) => x.number.localeCompare(y.number, 'tr', { numeric: true }))
+  }
+
   return ok({ items: blocks })
 }
 
@@ -41,10 +53,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 // ============================================================
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSession(req)
-  if (!user || !user.permissions.includes('site.manage')) return err('Bu işlem için yetkiniz yok', 403)
+  // H-4: superadmin bypass'ı — dues/complaints uçlarındaki desenle hizalandı
+  if (!user || (!user.permissions.includes('site.manage') && user.role !== 'superadmin')) {
+    return err('Bu işlem için yetkiniz yok', 403)
+  }
 
   const { id } = await params
-  const site = await checkSite(id, user.tenantId)
+  const site = await checkSite(id, user.tenantId, user.role === 'superadmin')
   if (!site) return err('Site bulunamadı', 404)
 
   const body = await req.json()

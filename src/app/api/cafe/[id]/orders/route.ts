@@ -110,20 +110,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!table || table.cafeId !== id) return err('Masa bulunamadı', 404)
     // ÇİFT ADİSYON KORUMASI (K4) — aynı masada zaten açık sipariş varsa
     // yeni adisyon açılamaz; mevcut adisyona kalem eklenmesi gerekir.
-    if (orderType === 'dine_in') {
-      const openOrder = await db.cafeOrder.findFirst({
-        where: {
-          tableId,
-          status: { in: ['acik', 'hazirlaniyor', 'hazir'] },
-        },
-        select: { number: true },
-      })
-      if (openOrder) {
-        return err(
-          `Bu masada zaten açık adisyon var (${openOrder.number}) — önce ödemeyi alın ya da mevcut adisyona kalem ekleyin`,
-          409,
-        )
-      }
+    // İYİLEŞTİRME-3: kontrol tip farkı gözetmeksizin tableId verilmişse
+    // yapılır — 'takeaway'/'delivery' + dolu masa ile de ikinci açık
+    // adisyon açılabiliyordu.
+    const openOrder = await db.cafeOrder.findFirst({
+      where: {
+        tableId,
+        status: { in: ['acik', 'hazirlaniyor', 'hazir'] },
+      },
+      select: { number: true },
+    })
+    if (openOrder) {
+      return err(
+        `Bu masada zaten açık adisyon var (${openOrder.number}) — önce ödemeyi alın ya da mevcut adisyona kalem ekleyin`,
+        409,
+      )
     }
   }
 
@@ -134,9 +135,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     include: { category: { select: { cafeId: true } } },
   })
 
-  // Tümü bu kafede mi?
+  // Tümü bu kafede mi? + stok dışı (tükendi) kontrolü —
+  // UI filtreliyor olsa da API zorlamalı; bayat menü önbelleğinden
+  // tükendi ürün seçilip sipariş edilebilirdi.
   for (const mi of menuItems) {
     if (mi.category.cafeId !== id) return err('Geçersiz menü kalemi', 400)
+    if (!mi.isAvailable) {
+      return err(`"${mi.name}" şu anda tükendi — sipariş edilemez`, 400)
+    }
   }
   if (menuItems.length !== menuItemIds.length) {
     return err('Bazı menü kalemleri bulunamadı', 400)

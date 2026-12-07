@@ -25,7 +25,7 @@ import { formatCurrency, formatDateTime } from '@/lib/format'
 import {
   Receipt, CreditCard, Banknote, Smartphone, CheckCircle2,
   Clock, Bell, X, Table2, User, Coffee, Cookie, GlassWater,
-  AlertCircle, Wallet,
+  AlertCircle, Wallet, Utensils,
 } from 'lucide-react'
 
 // ============================================================
@@ -74,7 +74,7 @@ interface OrdersResponse { items: CafeOrder[] }
 
 const STATION_ICON: Record<string, typeof Coffee> = {
   bar: GlassWater,
-  kitchen: Coffee,
+  kitchen: Utensils, // diğer ekranlarla tutarlı: mutfak = çatal-kaşık
   dessert: Cookie,
 }
 
@@ -255,7 +255,7 @@ export function CafeKasaScreen({ cafeId }: { cafeId: string }) {
               {openOrders.map((o) => {
                 const paid = (o.payments ?? []).filter((p) => p.status === 'tamamlandi').reduce((s, p) => s + p.amount, 0)
                 const remaining = o.total - paid
-                const readyItems = (o.items ?? []).filter((i) => i.status === 'hazir').length
+                const readyItems = (o.items ?? []).filter((i) => i.status === 'hazir' || i.status === 'servis_edildi').length
                 const totalItems = (o.items ?? []).length
                 const allReady = readyItems === totalItems && totalItems > 0
                 return (
@@ -303,12 +303,12 @@ export function CafeKasaScreen({ cafeId }: { cafeId: string }) {
                         ) : o.type === 'takeaway' ? (
                           <>
                             <Receipt className="w-3.5 h-3.5" />
-                            Paket {o.customerName ? `· ${o.customerName}` : ''}
+                            Gel-Al {o.customerName ? `· ${o.customerName}` : ''}
                           </>
                         ) : (
                           <>
                             <User className="w-3.5 h-3.5" />
-                            {o.customerName ?? 'Gel-Al / Paket'}
+                            Paket Servis {o.customerName ? `· ${o.customerName}` : ''}
                           </>
                         )}
                         <span className="ml-auto">

@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost, apiPatch } from '@/lib/api-client'
+import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
+import { useAppStore } from '@/store/app-store'
+import { hasPermission } from '@/lib/rbac'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,11 +14,17 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
 import {
   Plus, LifeBuoy, AlarmClock, CheckCheck, Search, Send, Ticket as TicketIcon, Lock,
+  Trash2, MoreVertical, Database, Loader2, X,
 } from 'lucide-react'
 
 interface TicketItem {
@@ -27,7 +35,7 @@ interface TicketItem {
   category: string | null
   priority: string
   status: string
-  customer: { id: string; name: true } | { id: string; name: string } | null
+  customer: { id: string; name: string } | null
   assignee: { id: string; name: string } | null
   updatedAt: string
   _count?: { comments: number }
@@ -35,6 +43,13 @@ interface TicketItem {
 
 interface TicketDetail extends TicketItem {
   comments: { id: string; authorName: string; body: string; internal: boolean; createdAt: string }[]
+}
+
+// Müşteri seçici için hafif kayıt (GET /api/customers items'ından)
+interface CustomerLite {
+  id: string
+  name: string
+  phone: string | null
 }
 
 const PRIORITY_META: Record<string, { label: string; cls: string }> = {
@@ -54,18 +69,113 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
 
 const CATEGORIES = ['teknik', 'fatura', 'satis', 'diger']
 
+// ============================================================
+// Müşteri arama + seçim — küçük arama+seçim bileşeni. Randevu
+// modülündeki CustomerAutocomplete provider-bağımlıdır (kendi
+// uç noktasını sorgular); burada CRM kayıt defterini
+// GET /api/customers?search= üzerinden sorgulayan hafif bir
+// versiyon kullanılır.
+// ============================================================
+function TicketCustomerSelect({
+  value,
+  onSelect,
+  options,
+  fetching,
+  search,
+  onSearchChange,
+}: {
+  value: CustomerLite | null
+  onSelect: (c: CustomerLite | null) => void
+  options: CustomerLite[]
+  fetching: boolean
+  search: string
+  onSearchChange: (v: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <div className="space-y-1.5 relative">
+      <Label className="text-xs">İlgili Müşteri</Label>
+      {value ? (
+        <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-2">
+          <span className="text-sm truncate">{value.name}</span>
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="p-1 rounded hover:bg-accent shrink-0"
+            title="Seçimi temizle"
+          >
+            <X className="w-3.5 h-3.5 text-muted-foreground" />
+          </button>
+        </div>
+      ) : (
+        <div className="relative">
+          <Input
+            value={search}
+            onChange={(e) => { onSearchChange(e.target.value); setOpen(true) }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 180)}
+            placeholder="Müşteri ara (isim / telefon)…"
+            className="h-9"
+            autoComplete="off"
+          />
+          {fetching && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />}
+          {open && options.length > 0 && (
+            <div className="absolute z-50 top-full left-0 right-0 mt-1 rounded-lg border bg-popover shadow-lg overflow-hidden max-h-56 overflow-y-auto">
+              {options.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { onSelect(c); onSearchChange(''); setOpen(false) }}
+                  className="w-full px-2.5 py-2 hover:bg-accent text-left transition-colors"
+                >
+                  <div className="text-sm truncate">{c.name}</div>
+                  {c.phone && <div className="text-[10px] text-muted-foreground tabular-nums">{c.phone}</div>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SupportTicketsView() {
   const qc = useQueryClient()
+  const user = useAppStore((s) => s.user)
+  // tickets.manage → öncelik/atama/silme/örnek veri; yalnız tickets.view → durum + yorum
+  const canManage = hasPermission(user, 'tickets.manage')
+  // Müşteri seçici yalnızca CRM müşteri listesini okuyabilen rollerde gösterilir
+  // (GET /api/customers: superadmin | depo_sorumlusu | customers.view.own | customers.view.all)
+  const canPickCustomer =
+    !!user &&
+    (user.role === 'superadmin' ||
+      user.role === 'depo_sorumlusu' ||
+      hasPermission(user, 'customers.view.own') ||
+      hasPermission(user, 'customers.view.all'))
+
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [mineOnly, setMineOnly] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [detailFor, setDetailFor] = useState<string | null>(null)
+  const [deleteFor, setDeleteFor] = useState<TicketItem | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
-  const [form, setForm] = useState({ subject: '', description: '', category: 'teknik', priority: 'normal', customerId: '' })
+  const [form, setForm] = useState({ subject: '', description: '', category: 'teknik', priority: 'normal', customerId: '', assigneeId: '' })
+  const [pickedCustomer, setPickedCustomer] = useState<CustomerLite | null>(null)
   const [comment, setComment] = useState('')
   const [internal, setInternal] = useState(false)
+
+  // Müşteri arama (debounce) — create + detail diyaloğunda ortak sorgu
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(customerSearch.trim()), 250)
+    return () => clearTimeout(t)
+  }, [customerSearch])
 
   const { data, isLoading } = useQuery({
     queryKey: ['tickets', search, statusFilter, mineOnly],
@@ -82,6 +192,24 @@ export function SupportTicketsView() {
     enabled: !!detailFor,
   })
 
+  // Atanan (assignee) seçenekleri — GET /api/users tüm oturum sahiplerine açıktır;
+  // users.manage yoksa sunucu yalnızca kendisi + astlarını döner.
+  const { data: usersData } = useQuery({
+    queryKey: ['users', 'active'],
+    queryFn: () => apiGet<{ items: { id: string; name: string }[] }>('/api/users?status=active'),
+    staleTime: 60_000,
+  })
+  const activeUsers = usersData?.items ?? []
+
+  const { data: customersData, isFetching: customersFetching } = useQuery({
+    queryKey: ['customers', 'picker', debouncedSearch],
+    queryFn: () =>
+      apiGet<{ items: CustomerLite[] }>(`/api/customers?limit=50&search=${encodeURIComponent(debouncedSearch)}`),
+    enabled: canPickCustomer && (createOpen || !!detailFor),
+    staleTime: 30_000,
+  })
+  const customerOptions = (customersData?.items ?? []).slice(0, 50)
+
   const tickets = data?.items ?? []
   const summary = data?.summary
 
@@ -89,10 +217,15 @@ export function SupportTicketsView() {
     if (!form.subject.trim()) return toast.error('Konu zorunludur')
     setBusy('create')
     try {
-      await apiPost('/api/tickets', { ...form, customerId: form.customerId || null })
+      await apiPost('/api/tickets', {
+        ...form,
+        customerId: form.customerId || null,
+        assigneeId: form.assigneeId || null,
+      })
       toast.success('Talep oluşturuldu')
       setCreateOpen(false)
-      setForm({ subject: '', description: '', category: 'teknik', priority: 'normal', customerId: '' })
+      setForm({ subject: '', description: '', category: 'teknik', priority: 'normal', customerId: '', assigneeId: '' })
+      setPickedCustomer(null)
       qc.invalidateQueries({ queryKey: ['tickets'] })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Oluşturulamadı')
@@ -122,6 +255,52 @@ export function SupportTicketsView() {
       qc.invalidateQueries({ queryKey: ['tickets'] })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // Detay diyaloğundaki yönetim alanları (müşteri/atanan) — tickets.manage ile
+  async function patchDetail(patch: Record<string, unknown>) {
+    if (!detailFor) return
+    setBusy('detail')
+    try {
+      await apiPatch(`/api/tickets/${detailFor}`, patch)
+      toast.success('Talep güncellendi')
+      qc.invalidateQueries({ queryKey: ['ticket-detail'] })
+      qc.invalidateQueries({ queryKey: ['tickets'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function deleteTicket() {
+    if (!deleteFor) return
+    setBusy('delete')
+    try {
+      await apiDelete(`/api/tickets/${deleteFor.id}`)
+      toast.success('Talep silindi')
+      if (detailFor === deleteFor.id) setDetailFor(null)
+      setDeleteFor(null)
+      qc.invalidateQueries({ queryKey: ['tickets'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Silinemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // POST /api/tickets/demo — tenant'ta talep yoksa örnek veri yükler
+  async function loadDemoTickets() {
+    setBusy('demo')
+    try {
+      const res = await apiPost<{ success?: boolean; message?: string }>('/api/tickets/demo')
+      toast.success(res.message || 'Örnek talepler yüklendi')
+      qc.invalidateQueries({ queryKey: ['tickets'] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Örnek veri yüklenemedi')
     } finally {
       setBusy(null)
     }
@@ -206,6 +385,14 @@ export function SupportTicketsView() {
           <CardContent className="p-10 text-center text-sm text-muted-foreground">
             <TicketIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
             Henüz destek talebi yok. &quot;Talep Aç&quot; ile ilk kaydı oluşturun.
+            {canManage && (
+              <div className="mt-4">
+                <Button variant="outline" size="sm" onClick={loadDemoTickets} disabled={busy === 'demo'}>
+                  <Database className="w-3.5 h-3.5 mr-1.5" />
+                  {busy === 'demo' ? 'Yükleniyor…' : 'Örnek talepler yükle'}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -222,7 +409,7 @@ export function SupportTicketsView() {
                         <span className="text-[10px] font-mono text-muted-foreground">{t.code}</span>
                         <Badge className={`text-[9px] border-0 ${s.cls}`}>{s.label}</Badge>
                         <Badge className={`text-[9px] border-0 ${p.cls}`}>{p.label}</Badge>
-                        {t.customer && 'name' in t.customer && t.customer.name && (
+                        {t.customer && (
                           <Badge variant="outline" className="text-[9px]">{t.customer.name}</Badge>
                         )}
                       </div>
@@ -232,19 +419,38 @@ export function SupportTicketsView() {
                         {t._count?.comments ?? 0} yorum · güncelleme {formatDateTime(t.updatedAt)}
                       </div>
                     </div>
-                    <div className="flex flex-col gap-1 shrink-0">
-                      <Select value={t.status} onValueChange={(v) => setStatus(t, v)}>
-                        <SelectTrigger className="h-7 w-28 text-[11px]"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(STATUS_META).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                      <Select value={t.priority} onValueChange={(v) => setPriority(t, v)}>
-                        <SelectTrigger className="h-7 w-28 text-[11px]"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(PRIORITY_META).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                    <div className="flex items-start gap-1 shrink-0">
+                      <div className="flex flex-col gap-1">
+                        <Select value={t.status} onValueChange={(v) => setStatus(t, v)}>
+                          <SelectTrigger className="h-7 w-28 text-[11px]" aria-label="Durum"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(STATUS_META).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        {/* Öncelik güncelleme tickets.manage gerektirir (PATCH) — yönetici olmayana gizle */}
+                        {canManage && (
+                          <Select value={t.priority} onValueChange={(v) => setPriority(t, v)}>
+                            <SelectTrigger className="h-7 w-28 text-[11px]" aria-label="Öncelik"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {Object.entries(PRIORITY_META).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </div>
+                      {canManage && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Talep işlemleri">
+                              <MoreVertical className="w-3.5 h-3.5" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem variant="destructive" onClick={() => setDeleteFor(t)}>
+                              <Trash2 className="w-3.5 h-3.5" /> Talebi Sil
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -270,6 +476,16 @@ export function SupportTicketsView() {
               <Label className="text-xs">Açıklama</Label>
               <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Detaylar…" />
             </div>
+            {canPickCustomer && (
+              <TicketCustomerSelect
+                value={pickedCustomer}
+                onSelect={(c) => { setPickedCustomer(c); setForm({ ...form, customerId: c?.id ?? '' }) }}
+                options={customerOptions}
+                fetching={customersFetching}
+                search={customerSearch}
+                onSearchChange={setCustomerSearch}
+              />
+            )}
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
                 <Label className="text-xs">Kategori</Label>
@@ -289,6 +505,16 @@ export function SupportTicketsView() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Atanan</Label>
+              <Select value={form.assigneeId || 'none'} onValueChange={(v) => setForm({ ...form, assigneeId: v === 'none' ? '' : v })}>
+                <SelectTrigger><SelectValue placeholder="Atanmadı" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Atanmadı</SelectItem>
+                  {activeUsers.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <DialogFooter>
@@ -312,6 +538,38 @@ export function SupportTicketsView() {
               {detail?.description || 'Açıklama yok'}
             </DialogDescription>
           </DialogHeader>
+
+          {/* Yönetim alanları — tickets.manage: müşteri + atanan düzenlenebilir */}
+          {canManage && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border p-3">
+              {canPickCustomer && (
+                <TicketCustomerSelect
+                  value={detail?.customer ? { id: detail.customer.id, name: detail.customer.name, phone: null } : null}
+                  onSelect={(c) => patchDetail({ customerId: c?.id ?? null })}
+                  options={customerOptions}
+                  fetching={customersFetching}
+                  search={customerSearch}
+                  onSearchChange={setCustomerSearch}
+                />
+              )}
+              <div className={cn(canPickCustomer ? '' : 'sm:col-span-2')}>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Atanan</Label>
+                  <Select
+                    value={detail?.assignee?.id || 'none'}
+                    onValueChange={(v) => patchDetail({ assigneeId: v === 'none' ? null : v })}
+                    disabled={busy === 'detail'}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Atanmadı" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Atanmadı</SelectItem>
+                      {activeUsers.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Yorumlar */}
           <div className="space-y-2 max-h-64 overflow-y-auto custom-scroll">
@@ -348,6 +606,30 @@ export function SupportTicketsView() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* SİLME ONAYI */}
+      <AlertDialog open={!!deleteFor} onOpenChange={(v) => { if (!v) setDeleteFor(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Talebi sil</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteFor
+                ? `${deleteFor.code} numaralı "${deleteFor.subject}" talebi kalıcı olarak silinecek. Bu işlem geri alınamaz.`
+                : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy === 'delete'}>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+              disabled={busy === 'delete'}
+              onClick={(e) => { e.preventDefault(); deleteTicket() }}
+            >
+              {busy === 'delete' ? 'Siliniyor…' : 'Sil'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

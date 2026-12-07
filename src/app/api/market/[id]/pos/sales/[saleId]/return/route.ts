@@ -50,6 +50,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let totalAmount = 0
   const itemsToReturn: Array<{ saleItemId: string; qty: number; lineTotal: number; productId: string | null }> = []
 
+  // FİŞ İNDİRİMİ ORANI: 100₺ sepete 20₺ indirimle 80₺ ödeyen müşteri tam iadede
+  // 100₺ değil 80₺ geri almalı. Satır tutarları fişin total/subtotal oranıyla ölçeklenir.
+  const discountRatio = sale.subtotal > 0 ? Math.min(1, Math.max(0, sale.total / sale.subtotal)) : 1
+
   for (const ret of items) {
     if (!ret.saleItemId) continue
     const saleItem = sale.items.find((i) => i.id === ret.saleItemId)
@@ -72,8 +76,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const qty = requestedQty
     if (qty <= 0) continue
 
-    // İade tutarı (orantılı)
-    const lineTotal = (saleItem.lineTotal / saleItem.qty) * qty
+    // İade tutarı (orantılı) — fiş seviyesi indirim de yansıtılır
+    const lineTotal = Math.round(((saleItem.lineTotal / saleItem.qty) * qty * discountRatio) * 100) / 100
     totalAmount += lineTotal
 
     itemsToReturn.push({
@@ -131,28 +135,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // VERESİYE İADESİ: veresiyle satılan malın iadesi müşterinin borcunu azaltır.
   // Yazılmazsa müşteri iade ettiği malın parasını ödemeye devam eder.
+  //
+  // DÜZELTME: eskiden type:'alacak' yazılıyordu ama tüm bakiye hesapları yalnız
+  // 'borc'/'odeme' tanır → iade borçtan düşmüyordu. Artık 'odeme' + method:'iade'
+  // kullanılır (ekstrede "Ödeme (iade)" görünür, tutarlı azaltır).
+  // Satışın bağlı olduğu cari CreditEntry.refSaleId üzerinden bulunur; bulunamazsa
+  // HİÇBİR cariye yazılmaz (eskiden marketin en eski müşterisine yanlışlıkla yazılırdı).
+  let veresiyeEntryNote = ''
   if (sale.paymentMethod === 'veresiye') {
-    const cc = await db.creditCustomer.findFirst({
-      where: { marketId: id, isActive: true },
-      orderBy: { createdAt: 'asc' },
-    })
-    // Satışın bağlı olduğu veresiye carisi CreditEntry.refSaleId üzerinden bulunur
     const linkedEntry = await db.creditEntry.findFirst({
       where: { refSaleId: saleId, type: 'borc' },
       select: { customerId: true },
     })
-    const targetCustomerId = linkedEntry?.customerId ?? cc?.id ?? null
-    if (targetCustomerId) {
+    if (linkedEntry) {
       await db.creditEntry.create({
         data: {
-          customerId: targetCustomerId,
-          type: 'alacak',
+          customerId: linkedEntry.customerId,
+          type: 'odeme',
           amount: totalAmount,
+          method: 'iade',
           refSaleId: saleId,
           note: `İade — ${sale.number} (${reason.trim()})`,
           createdById: user!.id,
         },
       })
+      veresiyeEntryNote = ' — veresiye borcundan düşüldü'
     }
   }
 
@@ -165,5 +172,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     after: { saleId, totalAmount },
   })
 
-  return ok(result)
+  return ok({ ...result, message: `İade tamamlandı: ${totalAmount.toFixed(2)} ₺${veresiyeEntryNote}` })
 }

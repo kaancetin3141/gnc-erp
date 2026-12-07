@@ -8,6 +8,10 @@
 import { db } from '@/lib/db'
 import { ok, err, requirePermission, getSession } from '@/lib/api-utils'
 import { normalizePhone } from '@/lib/format'
+// CRM: Geçerli bağlam listesi tek kaynaktan (lib/whatsapp-hub) türetilir.
+// Sabit kopya kullanıldığında lib'e eklenen bağlamlar (ör. fatura_gonderim)
+// route'da yoktu ve kayıtlar sessizce 'serbest' bağlamına düşüyordu.
+import { WA_CONTEXT_TYPES } from '@/lib/whatsapp-hub'
 
 export async function GET(req: Request) {
   const user = await getSession(req)
@@ -76,7 +80,7 @@ export async function POST(req: Request) {
   const phone = normalizePhone(body.phone)
   if (!phone) return err('Geçersiz telefon numarası')
 
-  const validContexts = ['fatura_hatirlatma', 'teklif_gonderim', 'proforma_gonderim', 'randevu_onay', 'aidat_hatirlatma', 'serbest']
+  const validContexts: readonly string[] = WA_CONTEXT_TYPES.map((t) => t.value)
   const contextType = typeof body.contextType === 'string' && validContexts.includes(body.contextType)
     ? body.contextType
     : 'serbest'

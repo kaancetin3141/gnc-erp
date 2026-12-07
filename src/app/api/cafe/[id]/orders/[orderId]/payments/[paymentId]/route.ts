@@ -83,22 +83,63 @@ export async function DELETE(
   const stillPaidOff = remainingPaid >= order.total - 0.01
 
   let reopened = false
+  let reopenNote: string | null = null
   if (order.status === 'odendi' && !stillPaidOff) {
-    await db.cafeOrder.update({
-      where: { id: orderId },
-      data: { status: 'hazir' },
-    })
-    // Masayı yeniden dolu işaretle (boşsa)
+    // ÇİFT ADİSYON KORUMASI (HATA-2): iade sırasında aynı masada YENİ bir
+    // açık adisyon açılmışsa eski adisyon yeniden açılamaz — aksi halde
+    // aynı masada iki açık adisyon doğar ve çift adisyon koruması bypass
+    // edilmiş olur. Bu durumda iade YİNE yapılır (para müşteriye geri döner),
+    // adisyon kapalı ('odendi') kalır, masa durumu korunur.
+    let blockingOrder: { number: string | null } | null = null
     if (order.tableId) {
-      const table = await db.cafeTable.findUnique({ where: { id: order.tableId } })
-      if (table && table.status === 'bos') {
-        await db.cafeTable.update({
-          where: { id: order.tableId },
-          data: { status: 'siparis' },
-        })
-      }
+      blockingOrder = await db.cafeOrder.findFirst({
+        where: {
+          tableId: order.tableId,
+          id: { not: orderId },
+          status: { in: ['acik', 'hazirlaniyor', 'hazir'] },
+        },
+        select: { number: true },
+      })
     }
-    reopened = true
+
+    if (blockingOrder) {
+      reopenNote = `Masada yeni açık adisyon (${blockingOrder.number}) olduğu için adisyon yeniden açılmadı — iade edildi, adisyon kapalı kaldı`
+    } else {
+      // HATA-5: yeniden açılacak durum kalem durumlarından türetilir —
+      // koşulsuz 'hazir' yazılmaz; kalemler hazırlanmaya devam ediyorsa
+      // 'hazirlaniyor' / 'acik' doğru durumu yansıtır.
+      // Not: 'servis_edildi' kalemleri artık aktif sayılmaz; hiç aktif
+      // kalem yoksa adisyon 'hazir' kabul edilir.
+      const items = await db.cafeOrderItem.findMany({
+        where: { orderId },
+        select: { status: true },
+      })
+      const activeItems = items.filter((i) => i.status !== 'servis_edildi')
+      let nextStatus: 'acik' | 'hazirlaniyor' | 'hazir'
+      if (activeItems.length === 0 || activeItems.every((i) => i.status === 'hazir')) {
+        nextStatus = 'hazir'
+      } else if (activeItems.some((i) => i.status === 'hazirlaniyor')) {
+        nextStatus = 'hazirlaniyor'
+      } else {
+        nextStatus = 'acik'
+      }
+
+      await db.cafeOrder.update({
+        where: { id: orderId },
+        data: { status: nextStatus },
+      })
+      // Masayı yeniden dolu işaretle (yalnızca boşsa — doluysa dokunma)
+      if (order.tableId) {
+        const table = await db.cafeTable.findUnique({ where: { id: order.tableId } })
+        if (table && table.status === 'bos') {
+          await db.cafeTable.update({
+            where: { id: order.tableId },
+            data: { status: 'siparis' },
+          })
+        }
+      }
+      reopened = true
+    }
   }
 
   await writeAuditLog({
@@ -108,7 +149,7 @@ export async function DELETE(
     entity: 'cafe_payment',
     entityId: paymentId,
     before: { status: 'tamamlandi', amount: payment.amount },
-    after: { status: 'iade', reopened },
+    after: { status: 'iade', reopened, reopenNote },
   })
 
   // Canlı bildirim: iade sonrası adisyon/masa durumu tüm ekranlara yansır
@@ -131,6 +172,7 @@ export async function DELETE(
   return ok({
     refunded: true,
     reopened,
+    reopenNote,
     totalPaid: remainingPaid,
     total: order.total,
     remaining: Math.max(0, order.total - remainingPaid),

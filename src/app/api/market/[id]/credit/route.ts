@@ -17,15 +17,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!market || market.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Market bulunamadı', 404)
 
   const sp = Object.fromEntries(new URL(req.url).searchParams)
-  const q = (sp.q || '').toLowerCase()
+  const qRaw = (sp.q || '').trim()
   const includeInactive = sp.includeInactive === '1'
 
   const where: Record<string, unknown> = { marketId: id }
   if (!includeInactive) where.isActive = true
-  if (q) where.OR = [
-    { name: { contains: q } },
-    { phone: { contains: q } },
-  ]
+  if (qRaw) {
+    // SQLite contains BÜYÜK/küçük harf duyarlıdır — "ahmet" sorgusu "Ahmet"i bulamazdı.
+    // Pragmatik çözüm: sorgunun yaygın yazım varyantlarıyla OR araması yapılır
+    // (orijinal, küçük, büyük, tr-TR büyük, ilk harfi büyük).
+    const lower = qRaw.toLowerCase()
+    const upper = qRaw.toUpperCase()
+    const trUpper = qRaw.toLocaleUpperCase('tr-TR')
+    const first = qRaw[0] ?? ''
+    const cap = first.toLocaleUpperCase('tr-TR') + qRaw.slice(1)
+    const capLower = first.toLocaleUpperCase('tr-TR') + lower.slice(1)
+    const variants = Array.from(new Set([qRaw, lower, upper, trUpper, cap, capLower]))
+    where.OR = variants.flatMap((v) => [
+      { name: { contains: v } },
+      { phone: { contains: v } },
+    ])
+  }
 
   const customers = await db.creditCustomer.findMany({
     where,

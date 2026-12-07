@@ -37,6 +37,14 @@ import {
 // Tipler
 // ============================================================
 
+// Masa durum etiketleri — ham enum ("bos", "siparis"...) kullanıcıya sızmasın
+const TABLE_STATUS_LABELS = {
+  bos: 'Boş',
+  rezerve: 'Rezerve',
+  siparis: 'Sipariş alındı',
+  dolu: 'Dolu',
+} as const
+
 interface MenuItem {
   id: string
   categoryId: string
@@ -370,7 +378,7 @@ export function CafeOrderScreen({ cafeId }: { cafeId: string }) {
                               .filter((t) => t.status !== 'siparis' || t.id === selectedTableId)
                               .map((t) => (
                                 <SelectItem key={t.id} value={t.id} disabled={t.status === 'siparis' && t.id !== selectedTableId}>
-                                  Masa {t.number} {t.status === 'siparis' ? '(dolu)' : `· ${t.status}`}
+                                  {`Masa ${t.number} · ${TABLE_STATUS_LABELS[t.status as keyof typeof TABLE_STATUS_LABELS] ?? t.status}`}
                                 </SelectItem>
                               ))}
                           </SelectContent>
