@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { CURRENCIES } from '@/lib/constants'
+import { ensureTenantInviteCode } from '@/lib/invite-code'
 
 // GET /api/settings — tüm tenant ayarları (key-value)
 export async function GET(req: NextRequest) {
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
     }),
     db.tenant.findUnique({
       where: { id: user!.tenantId },
-      select: { name: true, country: true, defaultCurrency: true },
+      select: { name: true, country: true, defaultCurrency: true, inviteCode: true },
     }),
   ])
 
@@ -38,6 +39,10 @@ export async function GET(req: NextRequest) {
     defaults['company_name'] = tenant.name
     defaults['company_country'] = tenant.country
     defaults['default_currency'] = tenant.defaultCurrency
+    // Şirket davet kodu — personel kayıt olurken kullanılır. Eski kayıtta yoksa
+    // anında üretilir (backfill sigortası).
+    defaults['company_invite_code'] = tenant.inviteCode
+      ?? (await ensureTenantInviteCode(user!.tenantId))
   }
   defaults['company_email'] = user!.email
   defaults['company_phone'] = user!.phone ?? ''

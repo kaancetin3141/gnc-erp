@@ -20,6 +20,10 @@ model Tenant {
   plan            String   @default("business") // free | business | enterprise
   defaultCurrency String   @default("TRY")
   country         String   @default("TR")
+  // Şirket davet kodu — personel kayıt olurken bu kodla şirkete katılır
+  // (örn. "GNC-7K3QM"). Eski kayıtlar backfill edilir; yeni tenant'larda
+  // register API'si ve seed üretir.
+  inviteCode      String?  @unique
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

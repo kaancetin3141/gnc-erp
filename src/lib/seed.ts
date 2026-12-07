@@ -145,13 +145,14 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   await db.site.deleteMany()
 
 
-  // === TENANTS — Her sektör ayrı şirket ===
+  // === TENANTS — Her sektör ayrı şirket (davet kodlarıyla) ===
   const tenant1 = await db.tenant.create({
     data: {
       name: 'Anadolu Satış A.Ş. (CRM/ERP)',
       plan: 'enterprise',
       defaultCurrency: 'TRY',
       country: 'TR',
+      inviteCode: 'GNC-ANAD1',
     },
   })
   const tenant2 = await db.tenant.create({
@@ -160,6 +161,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      inviteCode: 'GNC-EGE11',
     },
   })
   const tenantCafe = await db.tenant.create({
@@ -168,6 +170,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      inviteCode: 'GNC-KAFE1',
     },
   })
   const tenantMarket = await db.tenant.create({
@@ -176,6 +179,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      inviteCode: 'GNC-MARK1',
     },
   })
   const tenantRandevu = await db.tenant.create({
@@ -184,6 +188,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      inviteCode: 'GNC-SIKK1',
     },
   })
   const tenantSite = await db.tenant.create({
@@ -1949,7 +1954,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
 
   const provider1 = await db.serviceProvider.create({
     data: {
-      tenantId: tenant1.id,
+      tenantId: tenantRandevu.id,
       name: 'Şık Kuaför & Berber Salonu',
       slug: 'sik-kuafor',
       type: 'kuafor',
@@ -2010,7 +2015,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   const ustaHash = bcryptLib.hashSync('1234', 10)
   const userAhmet = await db.user.create({
     data: {
-      tenantId: tenant1.id,
+      tenantId: tenantRandevu.id,
       email: 'ahmet@sikkuaför.com',
       name: 'Ahmet Usta',
       passwordHash: ustaHash,
@@ -2023,7 +2028,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   })
   const userAyse = await db.user.create({
     data: {
-      tenantId: tenant1.id,
+      tenantId: tenantRandevu.id,
       email: 'ayse@sikkuaför.com',
       name: 'Ayşe Hanım',
       passwordHash: ustaHash,
@@ -2036,7 +2041,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   })
   const userMehmet = await db.user.create({
     data: {
-      tenantId: tenant1.id,
+      tenantId: tenantRandevu.id,
       email: 'mehmet@sikkuaför.com',
       name: 'Mehmet Bey',
       passwordHash: ustaHash,

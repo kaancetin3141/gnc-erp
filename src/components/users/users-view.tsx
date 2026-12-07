@@ -47,7 +47,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   UserPlus, ShieldCheck, Search, Pencil, KeyRound, LockKeyhole,
   Ban, ChevronRight, ChevronDown, Users, UserCheck, Crown, GitBranch,
-  Check, Minus, Info, AlertCircle, Shield, ListTree,
+  Check, Minus, Info, AlertCircle, Shield, ListTree, Ticket, Copy,
 } from 'lucide-react'
 import { PermissionTree } from './permission-tree'
 
@@ -163,6 +163,59 @@ function UsersTableSkeleton() {
           ))}
         </div>
       </CardContent>
+    </Card>
+  )
+}
+
+// ─── Şirket davet kodu kartı (personel kayıt) ───────────────────
+function InviteCodeBanner() {
+  const { data: settings } = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => apiGet<Record<string, string>>('/api/settings'),
+  })
+  const [copied, setCopied] = useState(false)
+  const code = settings?.['company_invite_code']
+
+  if (!code) return null
+
+  return (
+    <Card className="overflow-hidden border-emerald-200/70 dark:border-emerald-900/50">
+      <div className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20">
+          <Ticket className="w-5 h-5 text-white" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">
+            Şirket Davet Kodu
+          </div>
+          <p className="text-xs text-emerald-700/80 dark:text-emerald-400/70 mt-0.5 leading-relaxed">
+            Personel giriş sayfasında <span className="font-medium">Kayıt Ol → Davet Koduyla Katıl</span> seçeneğiyle bu kodu girerek
+            şirketinizin altında hesap açar.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <code className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/60 font-mono text-xl font-bold tracking-wider text-slate-900 dark:text-white select-all shadow-sm">
+            {code}
+          </code>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(code)
+                setCopied(true)
+                setTimeout(() => setCopied(false), 2000)
+              } catch {
+                // pano izni yoksa sessiz geç
+              }
+            }}
+            aria-label="Davet kodunu kopyala"
+            className="h-11 w-11 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 dark:border-emerald-900/60 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-400"
+          >
+            {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+          </Button>
+        </div>
+      </div>
     </Card>
   )
 }
@@ -1271,6 +1324,9 @@ export function UsersView() {
             )}
           </div>
         </div>
+
+        {/* Davet kodu — personel kayıt akışı için */}
+        {canManage && !isLoading && <InviteCodeBanner />}
 
         {/* Stats */}
         {!isLoading && <StatsRow users={users} />}

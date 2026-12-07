@@ -241,13 +241,22 @@ export function AppointmentsView() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Header */}
+      {/* Header — işletme kimliği + hızlı kontroller */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Randevu Sistemi</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {provider?.name} · {PROVIDER_TYPES.find((t) => t.value === provider?.type)?.label}
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={cn(
+            'h-11 w-11 rounded-xl bg-gradient-to-br flex items-center justify-center text-lg shadow-md shrink-0',
+            PROVIDER_TYPES.find((t) => t.value === provider?.type)?.gradient ?? 'from-emerald-500 to-teal-600',
+          )}>
+            <span>{PROVIDER_TYPES.find((t) => t.value === provider?.type)?.emoji ?? '📅'}</span>
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight truncate">{provider?.name}</h2>
+            <p className="text-sm text-muted-foreground mt-0.5 truncate">
+              {PROVIDER_TYPES.find((t) => t.value === provider?.type)?.label}
+              {provider?.city ? ` · ${provider.city}` : ''}
+            </p>
+          </div>
         </div>
         <div className="flex gap-2 items-center flex-wrap">
           {/* İşletme seçici — tenant'ta birden fazla işletme varsa (2. işletme de yönetilebilir) */}
@@ -337,28 +346,44 @@ export function AppointmentsView() {
 
         {/* Randevular tab */}
         <TabsContent value="appointments" className="mt-4 space-y-3">
-          {/* Gün özeti kartları */}
+          {/* Gün özeti kartları — ikonlu kutular */}
           {!isLoading && appointments.length > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <Card className="shadow-soft"><CardContent className="p-3">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Calendar className="w-3.5 h-3.5" /> Bugün</div>
-                <div className="text-xl font-bold mt-0.5 tabular-nums">{dayStats.total}</div>
-                <div className="text-[10px] text-muted-foreground">randevu</div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <Card className="shadow-soft"><CardContent className="p-4 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                  <Calendar className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold tabular-nums leading-none">{dayStats.total}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">günün randevusu</div>
+                </div>
               </CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Clock className="w-3.5 h-3.5 text-amber-500" /> Bekleyen</div>
-                <div className="text-xl font-bold mt-0.5 tabular-nums text-amber-600">{dayStats.pendingCount}</div>
-                <div className="text-[10px] text-muted-foreground">onay bekliyor</div>
+              <Card className="shadow-soft"><CardContent className="p-4 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-amber-100 dark:bg-amber-950/40 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold tabular-nums leading-none text-amber-600">{dayStats.pendingCount}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">onay bekliyor</div>
+                </div>
               </CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Onaylı</div>
-                <div className="text-xl font-bold mt-0.5 tabular-nums text-emerald-600">{dayStats.approvedCount}</div>
-                <div className="text-[10px] text-muted-foreground">{dayStats.doneCount} tamamlandı</div>
+              <Card className="shadow-soft"><CardContent className="p-4 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold tabular-nums leading-none text-emerald-600">{dayStats.approvedCount}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">onaylı · {dayStats.doneCount} bitti</div>
+                </div>
               </CardContent></Card>
-              <Card className="shadow-soft"><CardContent className="p-3">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Wallet className="w-3.5 h-3.5 text-teal-500" /> Beklenen</div>
-                <div className="text-xl font-bold mt-0.5 tabular-nums text-teal-600">{formatCurrency(dayStats.expectedRevenue)}</div>
-                <div className="text-[10px] text-muted-foreground">ciro potansiyeli</div>
+              <Card className="shadow-soft"><CardContent className="p-4 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-teal-100 dark:bg-teal-950/40 flex items-center justify-center shrink-0">
+                  <Wallet className="w-4 h-4 text-teal-600" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold tabular-nums leading-none text-teal-600">{formatCurrency(dayStats.expectedRevenue)}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1">ciro potansiyeli</div>
+                </div>
               </CardContent></Card>
             </div>
           )}
@@ -382,7 +407,7 @@ export function AppointmentsView() {
           {!isLoading && appointments.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {([
-                { key: 'all', label: 'Tümü', count: dayStats.total, cls: 'bg-primary text-primary-foreground border-transparent' },
+                { key: 'all', label: 'Tümü', count: dayStats.total, cls: 'bg-emerald-600 text-white border-transparent' },
                 { key: 'beklemede', label: 'Beklemede', count: dayStats.pendingCount, cls: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900' },
                 { key: 'onaylandi', label: 'Onaylı', count: dayStats.approvedCount, cls: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900' },
                 { key: 'tamamlandi', label: 'Tamamlanan', count: dayStats.doneCount, cls: 'bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900' },
@@ -414,21 +439,37 @@ export function AppointmentsView() {
               </p>
             </CardContent></Card>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {filteredAppointments.map((apt) => {
                 const st = APPT_STATUS.find((s) => s.value === apt.status)
                 return (
-                  <Card key={apt.id} className="shadow-soft">
-                    <CardContent className="p-3 flex items-center gap-3">
-                      <div className="text-center shrink-0 w-16">
-                        <div className="text-lg font-bold tabular-nums">{formatTime(apt.date)}</div>
-                        <div className="text-[10px] text-muted-foreground">{apt.endTime ? formatTime(apt.endTime) : ''}</div>
+                  <Card key={apt.id} className={cn('shadow-soft overflow-hidden hover:shadow-md transition-shadow', 'border-l-4', st?.border ?? 'border-transparent')}>
+                    <CardContent className="p-3 sm:p-4 flex items-center gap-3 sm:gap-4">
+                      {/* Saat bloğu — durum rengiyle vurgulu */}
+                      <div className={cn(
+                        'text-center shrink-0 w-[72px] sm:w-20 rounded-xl py-2 px-1',
+                        st?.bg ?? 'bg-muted/60',
+                      )}>
+                        <div className="text-lg sm:text-xl font-bold tabular-nums leading-none">{formatTime(apt.date)}</div>
+                        <div className="text-[10px] text-muted-foreground mt-1 tabular-nums flex items-center justify-center gap-0.5">
+                          {apt.endTime ? (
+                            <>{formatTime(apt.date)}–{formatTime(apt.endTime)}</>
+                          ) : (
+                            <>{formatTime(apt.date)}</>
+                          )}
+                        </div>
+                        {apt.service && (
+                          <div className={cn('text-[9px] font-medium mt-0.5 tabular-nums', st?.color ?? 'text-muted-foreground')}>
+                            {apt.service.duration}dk
+                          </div>
+                        )}
                       </div>
+                      {/* Müşteri + randevu bilgileri */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
                             onClick={() => openCustomerInfo(apt)}
-                            className="font-medium text-sm hover:text-emerald-700 dark:hover:text-emerald-400 hover:underline text-left"
+                            className="font-semibold text-sm hover:text-emerald-700 dark:hover:text-emerald-400 hover:underline text-left"
                             title={apt.customerId ? 'Müşteri kartını aç (kayıt defteri)' : 'Müşteri geçmişini gör'}
                           >
                             {apt.customerName}
@@ -443,8 +484,19 @@ export function AppointmentsView() {
                           )}
                           <Badge variant="outline" className={cn('text-[10px]', st?.color ?? '')}>{st?.label}</Badge>
                         </div>
-                        <div className="text-xs text-muted-foreground mt-0.5">
-                          {apt.service?.name ?? '—'} · {apt.staff?.name ?? 'Herhangi'} · {formatCurrency(apt.price)}
+                        <div className="flex items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-muted-foreground flex-wrap">
+                          <span className="inline-flex items-center gap-1" title="Hizmet">
+                            <Scissors className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[160px]">{apt.service?.name ?? 'Belirtilmemiş'}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1" title="Personel">
+                            <Users className="w-3 h-3 shrink-0" />
+                            {apt.staff?.name ?? 'Herhangi'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-medium text-foreground/80" title="Tutar">
+                            <Wallet className="w-3 h-3 shrink-0" />
+                            {formatCurrency(apt.price)}
+                          </span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
@@ -486,7 +538,7 @@ export function AppointmentsView() {
                             }}
                           >
                             <MessageCircle className="w-3.5 h-3.5 mr-1" />
-                            {apt.reminderSent ? 'Bilgi Gönderildi' : 'WhatsApp ile Bilgi Gönder'}
+                            {apt.reminderSent ? 'Bilgi Gönderildi' : 'WhatsApp Gönder'}
                           </Button>
                         )}
                         {/* Onaylandı → Gelmedi (no-show) hızlı aksiyon */}
