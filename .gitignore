@@ -52,14 +52,10 @@ prompt
 server.log
 # Skills directory
 /skills/
-# Veritabanı dosyaları — canlı veri repoda taşınmaz (sunucu verisi korunur)
-# İSTİSNA: db/backups/latest.db git'e girer — sandbox sıfırlamalarında
-# takipsiz dosyalar silindiği için son yedeğin kalıcı kopyası budur.
-db/custom.db
-db/*.db
-db/.pdf-share-secret
-db/backups/*
-!db/backups/latest.db
+# Veritabani dosyalari - canli veri repoda tasinmaz
+# 7 Ara 2026: db/backups/latest.db (46 tablo + bcrypt parola hash'leri)
+# repodan cikarildi. Yedekler sunucuda tutulur, ASLA git'e girmez.
+db/backups/
 
 # Üyelik auth HMAC secret — asla repoya girmez (görev 8-sec: untrack + rotate)
 db/.member-secret
