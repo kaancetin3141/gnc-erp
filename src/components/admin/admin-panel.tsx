@@ -60,6 +60,7 @@ import { StampCardTab } from './stampcard-tab'
 import { DomainsTab } from './domains-tab'
 import { ServicesTab } from './services-tab'
 import { DataExplorer } from './data-explorer'
+import { DbExplorer } from './db-explorer'
 
 // ─── API tipleri ────────────────────────────────────────────────
 interface OverviewResponse {
@@ -1557,6 +1558,12 @@ export function AdminPanel() {
               Servisler
             </TabsTrigger>
           )}
+          {isSuperAdmin(user?.role ?? '') && (
+            <TabsTrigger value="database" className="text-xs gap-1.5">
+              <Database className="w-3.5 h-3.5" />
+              Veritabanı
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="tenants" className="space-y-4">
@@ -1766,6 +1773,12 @@ export function AdminPanel() {
         {isSuperAdmin(user?.role ?? '') && (
           <TabsContent value="services" className="space-y-4">
             <ServicesTab />
+          </TabsContent>
+        )}
+
+        {isSuperAdmin(user?.role ?? '') && (
+          <TabsContent value="database" className="space-y-4">
+            <DbExplorer />
           </TabsContent>
         )}
       </Tabs>
