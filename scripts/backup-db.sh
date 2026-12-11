@@ -55,6 +55,27 @@ else
   echo "UYARI: Kalıcı kopya (latest.db) yazılamadı"
 fi
 
+# --- Dayaniklilik: latest.db'i YEREL 'local-history' dalina da isle ---
+# Ortam sifirlanmalarinda /home/z/my-project altinda yalnizca git icerigi
+# korunur; gitignored db/ dosyalari silinir. Bu yüzden yedegi yerel dala
+# islemek (plumbing ile, worktree degismez, PUSH EDILMEZ) son yedegi
+# sifirlanmalardan korur. 11-12 Ara 2026 veri kaybi sonrasi eklendi.
+(
+  [ "$(git branch --show-current 2>/dev/null)" != "local-history" ] || exit 0
+  blob=$(git hash-object -w "$SRC" 2>/dev/null) || exit 0
+  backups_tree=$(printf '100644 blob %s\tlatest.db\n' "$blob" | git mktree 2>/dev/null) || exit 0
+  db_tree=$(printf '040000 tree %s\tbackups\n' "$backups_tree" | git mktree 2>/dev/null) || exit 0
+  root=$(printf '040000 tree %s\tdb\n' "$db_tree" | git mktree 2>/dev/null) || exit 0
+  parent=$(git rev-parse refs/heads/local-history 2>/dev/null)
+  if [ -n "$parent" ]; then
+    commit=$(git commit-tree "$root" -p "$parent" -m "chore(db): otomatik yedek $TS (local-history)") || exit 0
+  else
+    commit=$(git commit-tree "$root" -m "chore(db): otomatik yedek $TS (local-history)") || exit 0
+  fi
+  git update-ref refs/heads/local-history "$commit" 2>/dev/null || exit 0
+  echo "LOCAL-HISTORY: yedek yerel dala islendi (${commit:0:7})"
+) || echo "UYARI: local-history kaydi atlandi (yedek yerel dosyalarda mevcut)"
+
 SIZE_SRC=$(stat -c%s "$SRC")
 SIZE_DST=$(stat -c%s "$DEST")
 COUNT=$(ls -1 "$DEST_DIR"/custom-*.db 2>/dev/null | wc -l)
