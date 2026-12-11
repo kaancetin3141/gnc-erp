@@ -293,6 +293,10 @@ export const ALL_PERMISSIONS: { key: PermissionKey; label: string; group: string
   { key: 'appointments.self', label: 'Kendi randevu/çalışma saat/hizmetlerini yönet (usta/çırak)', group: 'Randevu' },
   { key: 'social.view', label: 'Sosyal medya görüntüle', group: 'Sosyal Medya' },
   { key: 'social.manage', label: 'Sosyal medya yönet (post, hesap, yayınla)', group: 'Sosyal Medya' },
+  { key: 'hr.view', label: 'İnsan kaynakları modülünü görüntüle', group: 'İnsan Kaynakları' },
+  { key: 'hr.manage', label: 'İK yönet (personel, izin, vardiya)', group: 'İnsan Kaynakları' },
+  { key: 'tickets.view', label: 'Destek taleplerini görüntüle', group: 'Destek' },
+  { key: 'tickets.manage', label: 'Destek taleplerini yönet (yanıtla, kapat)', group: 'Destek' },
 ]
 
 export function getRolePermissions(role: Role): PermissionKey[] {
