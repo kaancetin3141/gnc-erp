@@ -45,7 +45,7 @@ import {
 } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { DailyReportView } from '@/components/reports/daily-report'
-import { getTenantSector, SECTOR_META } from '@/lib/tenant-sector'
+import { resolveTenantSector, SECTOR_META } from '@/lib/tenant-sector'
 import {
   CafeReports, MarketReports, SiteReports, AppointmentsReports,
 } from './sector-reports'
@@ -260,7 +260,7 @@ const chartTooltipStyle = {
 export function ReportsView() {
   const openCustomer = useAppStore((s) => s.openCustomer)
   const user = useAppStore((s) => s.user)
-  const sector = getTenantSector(user?.tenant.name)
+  const sector = resolveTenantSector(user?.tenant)
   const sectorMeta = SECTOR_META[sector]
   const [dateRange, setDateRange] = useState<'7d' | '30d' | '90d' | '6m' | '1y' | 'all'>('6m')
   const [dailyReportOpen, setDailyReportOpen] = useState(false)

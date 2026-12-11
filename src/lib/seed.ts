@@ -146,12 +146,15 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
 
 
   // === TENANTS — Her sektör ayrı şirket (davet kodlarıyla) ===
+  // sector: açık seçim — kayıt formundaki seçimle aynı davranış; isim
+  // tespitine güvenmek gerekmez.
   const tenant1 = await db.tenant.create({
     data: {
       name: 'Anadolu Satış A.Ş. (CRM/ERP)',
       plan: 'enterprise',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'crm',
       inviteCode: 'GNC-ANAD1',
     },
   })
@@ -161,6 +164,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'crm',
       inviteCode: 'GNC-EGE11',
     },
   })
@@ -170,6 +174,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'cafe',
       inviteCode: 'GNC-KAFE1',
     },
   })
@@ -179,6 +184,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'market',
       inviteCode: 'GNC-MARK1',
     },
   })
@@ -188,6 +194,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'appointments',
       inviteCode: 'GNC-SIKK1',
     },
   })
@@ -197,21 +204,22 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
       plan: 'business',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'site',
     },
   })
 
   // === GNC PLATFORM TENANT — Program Admini (superadmin) buraya bağlı ===
   // Bu tenant "platform" sektöründedir — tüm şirketleri yöneten üst düzey
   // superadmin kullanıcısı (Program Admini) bu tenant'a bağlıdır.
-  // getTenantSector("GNC Süperapp Platform") → 'crm' döner (varsayılan),
-  // ama superadmin tüm yetkilere sahip olduğu için sektör filtresi onu
-  // kısıtlayamaz. Bu tenant'ın sektörü "platform"dur (bilgi amaçlı).
+  // sector 'crm' olarak işaretlenir; superadmin tüm yetkilere sahip olduğu
+  // için sektör filtresi onu kısıtlayamaz (sidebar muafiyeti).
   const tenantPlatform = await db.tenant.create({
     data: {
       name: 'GNC Süperapp Platform',
       plan: 'enterprise',
       defaultCurrency: 'TRY',
       country: 'TR',
+      sector: 'crm',
     },
   })
 

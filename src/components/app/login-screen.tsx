@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Building2, Shield, Database, MapPin, Mail, Lock, Eye, EyeOff, LogIn, Sparkles, AlertTriangle, Zap, ChevronDown, UserPlus, User, Ticket, Check, Copy } from 'lucide-react'
+import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, type TenantSector } from '@/lib/tenant-sector'
 import type { SessionUser } from '@/types'
 
 // NOT: Program Admini (superadmin) demo listede YOK — e-posta/kullanıcı adı + şifre ile girilir.
@@ -52,6 +53,36 @@ const BADGE_STYLES: Record<string, string> = {
   violet: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400',
 }
 
+// Sektör seçim kartının altındaki "açılacak modüller" önizlemesinde
+// görünüm anahtarı → insan-okur etiket dönüşümü
+const MODULE_LABELS: Record<string, string> = {
+  dashboard: 'Genel Bakış',
+  customers: 'Müşteriler',
+  'leads-maps': 'Potansiyel',
+  pipeline: 'Fırsatlar',
+  tasks: 'Görevler',
+  chat: 'Mesajlar',
+  'whatsapp-hub': 'WhatsApp',
+  support: 'Destek',
+  reports: 'Raporlar',
+  erp: 'Ürün & Stok',
+  quotes: 'Teklifler',
+  invoices: 'Faturalar',
+  orders: 'Siparişler',
+  production: 'Üretim',
+  irsaliye: 'Belgeler',
+  expenses: 'Giderler',
+  cafe: 'Kafe',
+  market: 'Market',
+  site: 'Site',
+  'resident-portal': 'Sakin Portalı',
+  appointments: 'Randevular',
+  hr: 'İK',
+  social: 'Sosyal Medya',
+  users: 'Kullanıcılar',
+  settings: 'Ayarlar',
+}
+
 type AuthMode = 'login' | 'register'
 type RegisterMode = 'new' | 'join'
 
@@ -81,6 +112,9 @@ export function LoginScreen() {
   const [regPassword, setRegPassword] = useState('')
   const [regCompany, setRegCompany] = useState('')
   const [regCode, setRegCode] = useState('')
+  // İşletme türü — kurucu "Yeni Şirket Kur" adımında seçer (berber mi kafe mi).
+  // Seçime göre tenant'a sektör yazılır ve modüller ona göre açılır.
+  const [regSector, setRegSector] = useState<TenantSector>('crm')
   const [regLoading, setRegLoading] = useState(false)
   const [regSuccess, setRegSuccess] = useState<{ inviteCode: string; companyName: string } | null>(null)
   const [copied, setCopied] = useState(false)
@@ -161,6 +195,7 @@ export function LoginScreen() {
     setRegPassword('')
     setRegCompany('')
     setRegCode('')
+    setRegSector('crm')
   }
 
   async function handleRegister(e: React.FormEvent) {
@@ -174,6 +209,7 @@ export function LoginScreen() {
           ? {
               mode: 'new',
               companyName: regCompany.trim(),
+              sector: regSector,
               name: regName.trim(),
               email: regEmail.trim(),
               password: regPassword,
@@ -645,6 +681,65 @@ export function LoginScreen() {
                         required
                         minLength={2}
                       />
+                    </div>
+                  </div>
+                )}
+
+                {regMode === 'new' && (
+                  <div className="space-y-2">
+                    <Label className="text-xs">
+                      İşletme Türü
+                      <span className="text-rose-500 ml-0.5">*</span>
+                    </Label>
+                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="İşletme türü seçimi">
+                      {SECTOR_OPTIONS.map((opt) => {
+                        const selected = regSector === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={regLoading}
+                            onClick={() => setRegSector(opt.value)}
+                            className={`p-3 rounded-xl border-2 text-left transition-all disabled:opacity-60 ${
+                              selected
+                                ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                                : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-lg leading-none">{opt.emoji}</span>
+                              {selected && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                            </div>
+                            <div className={`text-[13px] font-semibold mt-1.5 ${selected ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}`}>
+                              {opt.label}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {opt.description}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {/* Seçilen sektöre göre açılacak modüller — canlı önizleme */}
+                    <div className="rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 px-3 py-2.5">
+                      <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5">
+                        {SECTOR_META[regSector].emoji} {SECTOR_OPTIONS.find((o) => o.value === regSector)?.label} olarak şu modüller açılacak:
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {SECTOR_VIEWS[regSector].map((v) => (
+                          <span
+                            key={v}
+                            className="text-[10px] px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-emerald-100 dark:border-emerald-900/60 text-slate-600 dark:text-slate-300"
+                          >
+                            {MODULE_LABELS[v] ?? v}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5">
+                        Sonradan Ayarlar &gt; Şirket bölümünden değiştirebilirsiniz.
+                      </p>
                     </div>
                   </div>
                 )}

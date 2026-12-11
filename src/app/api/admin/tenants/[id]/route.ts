@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
-import { getTenantSector } from '@/lib/tenant-sector'
+import { isTenantSector, resolveTenantSector } from '@/lib/tenant-sector'
 
 // ============================================================
 // ADMIN — İşletme (tenant) detayı ve güncelleme
@@ -83,7 +83,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       defaultCurrency: tenant.defaultCurrency,
       country: tenant.country,
       createdAt: tenant.createdAt,
-      sector: getTenantSector(tenant.name),
+      sector: resolveTenantSector(tenant),
+      // Açık seçim mi isim tespiti mi? UI bunu gösterebilir
+      sectorSource: tenant.sector ? 'explicit' : 'name',
     },
     roleGroups,
     users: tenant.users,
@@ -108,6 +110,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     country?: string
     defaultCurrency?: string
     plan?: string
+    sector?: string | null
   } | null
   if (!body) return err('Geçersiz istek gövdesi', 400)
 
@@ -138,6 +141,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     data.plan = body.plan
   }
+  // İşletme türü — modüller bu seçime göre açılır/kapanır. null gönderilirse
+  // açık seçim temizlenir (isim tespitine geri dönülür). Şirket yöneticisi
+  // kendi şirketinin sektörünü değiştirebilir; superadmin her şeyi.
+  if (body.sector !== undefined) {
+    if (body.sector === null || body.sector === '') {
+      // null → açık seçimi temizle, isim tespitine geri dön
+      ;(data as Record<string, string | null>).sector = null
+    } else {
+      if (!isTenantSector(body.sector)) {
+        return err('Geçersiz işletme türü (crm | cafe | market | site | appointments)', 400)
+      }
+      data.sector = body.sector
+    }
+  }
   if (Object.keys(data).length === 0) return err('Güncellenecek alan yok', 400)
 
   const updated = await db.tenant.update({ where: { id }, data })
@@ -148,7 +165,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     action: 'tenant.update',
     entity: 'Tenant',
     entityId: id,
-    before: { name: before.name, plan: before.plan, country: before.country, defaultCurrency: before.defaultCurrency },
+    before: { name: before.name, plan: before.plan, country: before.country, defaultCurrency: before.defaultCurrency, sector: before.sector },
     after: data,
   })
 
@@ -159,7 +176,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       plan: updated.plan,
       defaultCurrency: updated.defaultCurrency,
       country: updated.country,
-      sector: getTenantSector(updated.name),
+      sector: resolveTenantSector(updated),
     },
   })
 }

@@ -6,7 +6,7 @@ import { cookies } from 'next/headers'
 import { randomBytes } from 'crypto'
 import { db } from './db'
 import { getRolePermissions } from './rbac'
-import { getTenantSector } from './tenant-sector'
+import { getSectorAdminPermissions, resolveTenantSector } from './tenant-sector'
 import type { SessionUser } from '@/types'
 
 const SESSION_COOKIE = 'gnc_session'
@@ -123,6 +123,7 @@ function buildSessionUser(user: {
     plan: string
     defaultCurrency: string
     country: string
+    sector?: string | null
   } | null
 }): SessionUser | null {
   if (!user || user.status !== 'active') return null
@@ -143,39 +144,16 @@ function buildSessionUser(user: {
   const guaranteedPerms: string[] = ['dashboard.view', 'messages.view']
   allPerms = Array.from(new Set([...allPerms, ...guaranteedPerms])) as SessionUser['permissions']
 
-  // Admin rolü için tenant adına göre sektörel yetkileri otomatik ekle
-  // TEK KAYNAK (S3/S4): sektör tespiti getTenantSector ile yapılır — önce
+  // Admin rolü için tenant'ın sektörüne göre modül yetkilerini otomatik ekle
+  // TEK KAYNAK (S3/S4): sektör tespiti resolveTenantSector ile yapılır — önce
   // burada 3 ayrı kopya vardı ve birbirinden sapmıştı. Market adminine
   // erp.manage/production sızıyordu; çift sektör isimli tenant ("Kafe
   // Market A.Ş.") iki sektörün yetkilerini birden alıyordu.
   if (user.role === 'admin' && user.tenant) {
-    const sector = getTenantSector(user.tenant.name)
-    const sectorPerms: string[] = []
-    switch (sector) {
-      case 'cafe':
-        sectorPerms.push('cafe.view', 'cafe.manage', 'cafe.orders', 'cafe.bar', 'cafe.kitchen')
-        break
-      case 'market':
-        // Market admini: SADECE market modülü — teklif/fatura/üretim (ERP)
-        // CRM sektörünün alanıdır, market akışının dışındadır.
-        sectorPerms.push('market.view', 'market.pos', 'market.stock', 'market.manage')
-        break
-      case 'site':
-        sectorPerms.push('site.view', 'site.manage')
-        break
-      case 'appointments':
-        sectorPerms.push('appointments.view', 'appointments.manage')
-        break
-      default:
-        // CRM/ERP şirketleri
-        sectorPerms.push(
-          'customers.view.own', 'customers.view.team', 'customers.view.all',
-          'customers.edit', 'customers.delete',
-          'leads.import', 'leads.view', 'leads.edit', 'maps.search',
-          'deals.manage', 'tasks.manage', 'tasks.view',
-          'erp.manage', 'production.view', 'production.manage',
-        )
-    }
+    // Kayıtta açıkça seçilen sektör (Tenant.sector) önceliklidir;
+    // eski kayıtlarda isimden tespite düşer.
+    const sector = resolveTenantSector(user.tenant)
+    const sectorPerms = getSectorAdminPermissions(sector)
     allPerms = Array.from(new Set([...allPerms, ...sectorPerms])) as SessionUser['permissions']
   }
 
@@ -206,6 +184,7 @@ function buildSessionUser(user: {
       plan: user.tenant.plan,
       defaultCurrency: user.tenant.defaultCurrency,
       country: user.tenant.country,
+      sector: user.tenant.sector ?? null,
     },
   }
 }

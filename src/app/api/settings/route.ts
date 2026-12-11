@@ -4,6 +4,7 @@ import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { CURRENCIES } from '@/lib/constants'
 import { ensureTenantInviteCode } from '@/lib/invite-code'
+import { isTenantSector, resolveTenantSector } from '@/lib/tenant-sector'
 
 // GET /api/settings — tüm tenant ayarları (key-value)
 export async function GET(req: NextRequest) {
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
     }),
     db.tenant.findUnique({
       where: { id: user!.tenantId },
-      select: { name: true, country: true, defaultCurrency: true, inviteCode: true },
+      select: { name: true, country: true, defaultCurrency: true, inviteCode: true, sector: true },
     }),
   ])
 
@@ -43,6 +44,10 @@ export async function GET(req: NextRequest) {
     // anında üretilir (backfill sigortası).
     defaults['company_invite_code'] = tenant.inviteCode
       ?? (await ensureTenantInviteCode(user!.tenantId))
+    // İşletme türü — kayıtta seçilen sektör (Tenant.sector); eski kayıtlarda
+    // null olur ve etkin değer isimden tespitle bulunur
+    defaults['company_sector'] = resolveTenantSector(tenant)
+    defaults['company_sector_explicit'] = tenant.sector ?? ''
   }
   defaults['company_email'] = user!.email
   defaults['company_phone'] = user!.phone ?? ''
@@ -71,6 +76,8 @@ const allowedKeys = [
   'company_country',
   'company_email',
   'company_phone',
+  // İşletme türü — modüller bu seçime göre açılır/kapanır
+  'company_sector',
   // Varsayılan para birimi (Ayarlar > Para Birimi sekmesi)
   'default_currency',
 ]
@@ -99,6 +106,12 @@ export async function PATCH(req: NextRequest) {
   } else if (key === 'company_email') {
     stored = stored.trim()
     if (stored && !EMAIL_RE.test(stored)) return err('Geçerli bir e-posta adresi girin', 400)
+  } else if (key === 'company_sector') {
+    // İşletme türü doğrulaması — berber mi kafe mi? Modüller buna göre açılır
+    stored = stored.trim()
+    if (!isTenantSector(stored)) {
+      return err('Geçersiz işletme türü (crm | cafe | market | site | appointments)', 400)
+    }
   } else if (key === 'default_currency') {
     stored = stored.trim().toUpperCase()
     if (!VALID_CURRENCIES.includes(stored)) {
@@ -119,10 +132,17 @@ export async function PATCH(req: NextRequest) {
   // default_currency çift yazım: Tenant.defaultCurrency alanı da güncellenir —
   // fatura/teklif/sipariş/proforma gibi tüketici kodu Tenant alanını okumaya
   // devam eder, TenantSetting kaydı ise ayar arayüzünü besler.
+  // company_sector da aynı şekilde Tenant.sector'a yazılır — modüller ve admin
+  // yetkileri oturum yenilendiğinde yeni sektöre göre şekillenir.
   if (key === 'default_currency') {
     await db.tenant.update({
       where: { id: user!.tenantId },
       data: { defaultCurrency: stored },
+    })
+  } else if (key === 'company_sector') {
+    await db.tenant.update({
+      where: { id: user!.tenantId },
+      data: { sector: stored },
     })
   }
 

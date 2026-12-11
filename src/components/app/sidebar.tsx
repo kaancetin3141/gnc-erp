@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAppStore, type AppView } from '@/store/app-store'
 import { hasPermission, isCafeRole, isMarketRole } from '@/lib/rbac'
+import { resolveTenantSector, SECTOR_VIEWS } from '@/lib/tenant-sector'
 import { apiGet } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import {
@@ -203,8 +204,20 @@ export function Sidebar() {
 
   // PERMISSION-BASED FILTERING — her menü öğesi kullanıcının yetkisine göre filtrelenir
   // Hardcoded role check yok — sadece permission kontrolü
+  //
+  // SEKTÖR FİLTRESİ — kiracı işletme türü (kayıtta seçilen Tenant.sector veya
+  // isimden tespit) menüyü de belirler: kafe şirketi Market/Site/ERP modüllerini,
+  // berber ise Kafe modülünü GÖREMEZ. Program yöneticisi (superadmin) muaftır.
+  const sectorViewFilter = user.role === 'superadmin'
+    ? null
+    : SECTOR_VIEWS[resolveTenantSector(user.tenant)]
+
   const filteredNav = NAV_ITEMS.map((group) => {
-    const items = group.items.filter((item) => hasPermission(user, item.permission))
+    const items = group.items.filter(
+      (item) =>
+        hasPermission(user, item.permission) &&
+        (!sectorViewFilter || sectorViewFilter.includes(item.view)),
+    )
     return { ...group, items }
   }).filter((group) => group.items.length > 0)
 

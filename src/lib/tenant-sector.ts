@@ -61,6 +61,135 @@ export const SECTOR_META: Record<TenantSector, {
   },
 }
 
+// ============================================================
+// KAYIT SİTEMİ SEKTÖR KATALOĞU
+// "Yeni Şirket Kur" adımında kurucunun seçtiği işletme türü.
+// Her sektör kendi modül setini, admin yetkilerini ve arayüz
+// vurgusunu belirler.
+// ============================================================
+export const SECTOR_OPTIONS: {
+  value: TenantSector
+  label: string
+  emoji: string
+  description: string
+  examples: string
+}[] = [
+  {
+    value: 'crm',
+    label: 'CRM & Satış',
+    emoji: '📊',
+    description: 'Müşteri takibi, teklif, fatura, sipariş ve satış hattı',
+    examples: 'Ticaret, imalat, ajans, servis firması',
+  },
+  {
+    value: 'cafe',
+    label: 'Kafe & Restoran',
+    emoji: '☕',
+    description: 'Masa yönetimi, menü, adisyon, mutfak ve bar ekranı',
+    examples: 'Kafe, restoran, pastane, büfe',
+  },
+  {
+    value: 'market',
+    label: 'Market & Bakkal',
+    emoji: '🛒',
+    description: 'Hızlı kasa, barkod okutma, raf ve stok yönetimi',
+    examples: 'Market, bakkal, kuruyemişçi, kasap',
+  },
+  {
+    value: 'site',
+    label: 'Site Yönetimi',
+    emoji: '🏠',
+    description: 'Aidat tahsilatı, daire/sakin takibi, duyuru ve şikayet',
+    examples: 'Site, apartman, rezidans yönetimi',
+  },
+  {
+    value: 'appointments',
+    label: 'Berber & Kuaför',
+    emoji: '💈',
+    description: 'Randevu defteri, usta-çırak takvimi, sadakat kartı',
+    examples: 'Berber, kuaför, güzellik salonu, diş kliniği',
+  },
+]
+
+/** Bir değerin geçerli sektör olup olmadığı (API doğrulaması için) */
+export function isTenantSector(value: unknown): value is TenantSector {
+  return typeof value === 'string' && value in SECTOR_META
+}
+
+/**
+ * Tenant'ın ETKİN sektörü — açık seçim (Tenant.sector) önceliklidir;
+ * null/eksikse şirket adından otomatik tespite düşer (eski kayıtlar).
+ * Tüm tüketiciler (auth, dashboard, reports, sidebar) bu fonksiyonu kullanır.
+ */
+export function resolveTenantSector(
+  tenant: { name?: string | null; sector?: string | null } | null | undefined,
+): TenantSector {
+  if (tenant?.sector && isTenantSector(tenant.sector)) return tenant.sector
+  return getTenantSector(tenant?.name)
+}
+
+/**
+ * Sektöre göre admin rolüne verilecek modül yetkileri.
+ * TEK KAYNAK — buildSessionUser, login ve register aynı listeyi kullanır
+ * (önceden 3 kopya vardı ve birbirinden sappmıştı).
+ */
+export function getSectorAdminPermissions(sector: TenantSector): string[] {
+  switch (sector) {
+    case 'cafe':
+      return ['cafe.view', 'cafe.manage', 'cafe.orders', 'cafe.bar', 'cafe.kitchen']
+    case 'market':
+      // Market admini: SADECE market modülü — teklif/fatura/üretim (ERP)
+      // CRM sektörünün alanıdır, market akışının dışındadır.
+      return ['market.view', 'market.pos', 'market.stock', 'market.manage']
+    case 'site':
+      return ['site.view', 'site.manage']
+    case 'appointments':
+      return ['appointments.view', 'appointments.manage']
+    default:
+      // CRM/ERP şirketleri
+      return [
+        'customers.view.own', 'customers.view.team', 'customers.view.all',
+        'customers.edit', 'customers.delete',
+        'leads.import', 'leads.view', 'leads.edit', 'maps.search',
+        'deals.manage', 'tasks.manage', 'tasks.view',
+        'erp.manage', 'production.view', 'production.manage',
+      ]
+  }
+}
+
+// ============================================================
+// SEKTÖR → GÖRÜNÜR MODÜLLER (sidebar görünüm anahtarları)
+//
+// Sidebar, kullanıcının permission'larına EK OLARAK tenant'ın sektörüne
+// göre bu listeye göre filtrelenir: kafe işletmesi Market/Site/ERP
+// modüllerini görmez. superadmin (program yöneticisi) filtreden muaftır.
+// 'users' / 'settings' her sektörde bulunur (personel + şirket yönetimi).
+// ============================================================
+export const SECTOR_VIEWS: Record<TenantSector, readonly string[]> = {
+  crm: [
+    'dashboard', 'customers', 'leads-maps', 'pipeline', 'tasks', 'chat',
+    'whatsapp-hub', 'support', 'reports', 'erp', 'quotes', 'invoices',
+    'orders', 'production', 'irsaliye', 'expenses', 'hr', 'social',
+    'users', 'settings',
+  ],
+  cafe: [
+    'dashboard', 'customers', 'chat', 'whatsapp-hub', 'reports',
+    'expenses', 'cafe', 'hr', 'users', 'settings',
+  ],
+  market: [
+    'dashboard', 'customers', 'chat', 'reports', 'erp', 'expenses',
+    'market', 'hr', 'users', 'settings',
+  ],
+  site: [
+    'dashboard', 'chat', 'reports', 'expenses', 'site', 'resident-portal',
+    'users', 'settings',
+  ],
+  appointments: [
+    'dashboard', 'customers', 'chat', 'whatsapp-hub', 'reports',
+    'expenses', 'appointments', 'hr', 'users', 'settings',
+  ],
+}
+
 /**
  * Tenant adından sektör tespiti.
  * getAdminPermissionsForTenant ile AYNI mantık — tek kaynak.

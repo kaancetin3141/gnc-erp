@@ -26,7 +26,7 @@ import { DEAL_STAGES } from '@/lib/constants'
 import { getOrderStatusMeta } from '@/components/erp/parts/order-utils'
 import { IrsaliyePdfDialog } from '@/components/erp/irsaliye-pdf-dialog'
 import { cn } from '@/lib/utils'
-import { getTenantSector, SECTOR_META } from '@/lib/tenant-sector'
+import { resolveTenantSector, SECTOR_META } from '@/lib/tenant-sector'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
   AreaChart, Area, CartesianGrid, ComposedChart, Line, Legend,
@@ -103,7 +103,7 @@ const ACTIVITY_COLORS: Record<string, string> = {
 
 export function DashboardView() {
   const { user, setView, openCustomer } = useAppStore()
-  const sector = getTenantSector(user?.tenant.name)
+  const sector = resolveTenantSector(user?.tenant)
   const sectorMeta = SECTOR_META[sector]
   const [range, setRange] = useState<'today' | '7d' | '30d' | 'month' | 'quarter' | 'all'>('month')
   const { data, isLoading } = useQuery({

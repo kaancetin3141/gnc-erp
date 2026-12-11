@@ -85,6 +85,8 @@ export interface SessionUser {
     plan: string
     defaultCurrency: string
     country: string
+    /** İşletme sektörü (crm | cafe | market | site | appointments); null → isimden tespit */
+    sector: string | null
   }
 }
 

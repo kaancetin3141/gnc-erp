@@ -1,4 +1,5 @@
 import type { PermissionKey, Role, SessionUser } from '@/types'
+import { resolveTenantSector } from './tenant-sector'
 
 // ============================================================
 // ROL HİYERARŞİSİ (SUPER APP)
@@ -173,7 +174,10 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionKey[]> = {
 // ÖNEMLİ: 'roles.manage' burada YOK — yalnızca superadmin (Program Admini)
 // rolüne özeldir. 'admin.access' de YOK — Admin Paneli + Dağıtım Merkezi
 // yalnızca Program Admini'ne açıktır (buildSessionUser kalıntıları da temizler).
-export function getAdminPermissionsForTenant(tenantName: string): PermissionKey[] {
+// Admin rolü için tenant yetkileri. Sektör açıkça seçilmişse (Tenant.sector —
+// kayıt sırasında kurucunun seçimi) o kullanılır; yoksa isimden tespit
+// (resolveTenantSector, tenant-sector.ts ile tek kaynak).
+export function getAdminPermissionsForTenant(tenantName: string, sector?: string | null): PermissionKey[] {
   const base: PermissionKey[] = [
     'dashboard.view',
     'messages.view',
@@ -185,40 +189,29 @@ export function getAdminPermissionsForTenant(tenantName: string): PermissionKey[
     'hr.view', 'hr.manage', 'tickets.view', 'tickets.manage',
   ]
 
-  // tr-TR locale şart: 'İ' → 'i̇' kombinasyonu 'yönetim'/'güzellik' eşleşmelerini
-  // bozar (tenant-sector.ts ile birebir aynı kural).
-  const name = tenantName.toLocaleLowerCase('tr-TR')
+  const effective = resolveTenantSector({ name: tenantName, sector })
 
-  // Kafe şirketi → kafe yetkileri
-  if (name.includes('kafe') || name.includes('restoran') || name.includes('cafe')) {
-    return [...base, 'cafe.view', 'cafe.manage', 'cafe.orders', 'cafe.bar', 'cafe.kitchen']
+  switch (effective) {
+    case 'cafe':
+      return [...base, 'cafe.view', 'cafe.manage', 'cafe.orders', 'cafe.bar', 'cafe.kitchen']
+    case 'market':
+      return [...base, 'market.view', 'market.pos', 'market.stock', 'market.manage']
+    case 'site':
+      return [...base, 'site.view', 'site.manage']
+    case 'appointments':
+      return [...base, 'appointments.view', 'appointments.manage']
+    // CRM/ERP şirketi → CRM + ERP yetkileri
+    default:
+      return [
+        ...base,
+        'customers.view.own', 'customers.view.team', 'customers.view.all',
+        'customers.edit', 'customers.delete',
+        'leads.import', 'leads.view', 'leads.edit', 'maps.search',
+        'deals.manage', 'tasks.manage', 'tasks.view',
+        'erp.manage', 'production.view', 'production.manage',
+        'orders.view', 'irsaliye.view', 'irsaliye.manage', 'invoices.view',
+      ]
   }
-
-  // Market şirketi → market yetkileri
-  if (name.includes('market') || name.includes('bakkal')) {
-    return [...base, 'market.view', 'market.pos', 'market.stock', 'market.manage']
-  }
-
-  // Site şirketi → site yetkileri
-  if (name.includes('site') || name.includes('apartman') || name.includes('yönetim')) {
-    return [...base, 'site.view', 'site.manage']
-  }
-
-  // Randevu şirketi → randevu yetkileri
-  if (name.includes('kuaför') || name.includes('berber') || name.includes('güzellik') || name.includes('diş')) {
-    return [...base, 'appointments.view', 'appointments.manage']
-  }
-
-  // CRM/ERP şirketi → CRM + ERP yetkileri
-  return [
-    ...base,
-    'customers.view.own', 'customers.view.team', 'customers.view.all',
-    'customers.edit', 'customers.delete',
-    'leads.import', 'leads.view', 'leads.edit', 'maps.search',
-    'deals.manage', 'tasks.manage', 'tasks.view',
-    'erp.manage', 'production.view', 'production.manage',
-    'orders.view', 'irsaliye.view', 'irsaliye.manage', 'invoices.view',
-  ]
 }
 
 export const ROLE_LABELS: Record<Role, string> = {

@@ -4,7 +4,7 @@ import {
   getSession, requireAuth, ok,
   getVisibilityFilter,
 } from '@/lib/api-utils'
-import { getTenantSector } from '@/lib/tenant-sector'
+import { resolveTenantSector } from '@/lib/tenant-sector'
 import {
   getCafeDashboardData,
   getMarketDashboardData,
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   if (authErr) return authErr
 
   // Tenant sektörünü belirle
-  const sector = getTenantSector(user!.tenant.name)
+  const sector = resolveTenantSector(user!.tenant)
 
   // Tarih aralığı parametresi: today | 7d | 30d | month | quarter | all (default month)
   const url = new URL(req.url)

@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/utils'
 import { CURRENCIES, CURRENCY_RATES, COUNTRIES } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/lib/format'
+import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, isTenantSector, type TenantSector } from '@/lib/tenant-sector'
 import type { SessionUser } from '@/types'
 
 import {
@@ -82,6 +83,11 @@ function CompanyTab() {
   const [country, setCountry] = useState(user?.tenant.country ?? 'TR')
   const [contactEmail, setContactEmail] = useState(user?.email ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
+  // İşletme türü (sektör) — modüller buna göre açılır. Kayıtta seçim yoksa
+  // GET /api/settings etkin değeri (isimden tespit) döndürür.
+  const [sector, setSector] = useState<TenantSector>(
+    isTenantSector(user?.tenant.sector) ? user!.tenant.sector : 'crm',
+  )
   const [savingCompany, setSavingCompany] = useState(false)
   const [hydrated, setHydrated] = useState(false)
 
@@ -98,6 +104,7 @@ function CompanyTab() {
       setCountry(settings['company_country'] || user?.tenant.country || 'TR')
       setContactEmail(settings['company_email'] || user?.email || '')
       setPhone(settings['company_phone'] || user?.phone || '')
+      if (isTenantSector(settings['company_sector'])) setSector(settings['company_sector'])
       setHydrated(true)
     }
   }, [settings, hydrated, user])
@@ -120,11 +127,14 @@ function CompanyTab() {
         ['company_country', country],
         ['company_email', email],
         ['company_phone', phone.trim()],
+        ['company_sector', sector],
       ]
       for (const [key, value] of entries) {
         await apiPatch('/api/settings', { key, value })
       }
-      toast.success('Kaydedildi', { description: 'Şirket bilgileri güncellendi.' })
+      toast.success('Kaydedildi', {
+        description: 'Şirket bilgileri güncellendi. İşletme türü değiştiyse menü bir sonraki oturum açmada yeni sektöre göre düzenlenir.',
+      })
       queryClient.invalidateQueries({ queryKey: ['settings'] })
       refreshSessionUser()
     } catch (e) {
@@ -178,6 +188,73 @@ function CompanyTab() {
             <div className="space-y-1.5">
               <Label htmlFor="c-phone">İletişim Telefonu</Label>
               <Input id="c-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+90 5xx xxx xx xx" />
+            </div>
+          </div>
+          <Separator />
+          {/* İşletme türü — berber mi kafe mi? Modüller bu seçime göre açılır */}
+          <div className="space-y-2.5">
+            <div>
+              <Label className="text-sm">İşletme Türü</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Şirketiniz hangi sektörde? Menüdeki modüller bu seçime göre belirlenir.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              {SECTOR_OPTIONS.map((opt) => {
+                const selected = sector === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setSector(opt.value)}
+                    className={cn(
+                      'p-2.5 rounded-xl border-2 text-left transition-all',
+                      selected
+                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                        : 'border-border hover:border-slate-300 dark:hover:border-slate-600',
+                    )}
+                  >
+                    <span className="text-base leading-none">{opt.emoji}</span>
+                    <div className={cn(
+                      'text-xs font-semibold mt-1',
+                      selected ? 'text-emerald-800 dark:text-emerald-300' : 'text-foreground',
+                    )}>
+                      {opt.label}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="rounded-lg border bg-muted/40 px-3 py-2.5">
+              <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5">
+                {SECTOR_META[sector].emoji} Açık modüller
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {SECTOR_VIEWS[sector].map((v) => (
+                  <span
+                    key={v}
+                    className="text-[10px] px-1.5 py-0.5 rounded-md bg-background border border-border text-muted-foreground"
+                  >
+                    {v === 'dashboard' ? 'Genel Bakış' : v === 'customers' ? 'Müşteriler'
+                      : v === 'leads-maps' ? 'Potansiyel' : v === 'pipeline' ? 'Fırsatlar'
+                      : v === 'tasks' ? 'Görevler' : v === 'chat' ? 'Mesajlar'
+                      : v === 'whatsapp-hub' ? 'WhatsApp' : v === 'support' ? 'Destek'
+                      : v === 'reports' ? 'Raporlar' : v === 'erp' ? 'Ürün & Stok'
+                      : v === 'quotes' ? 'Teklifler' : v === 'invoices' ? 'Faturalar'
+                      : v === 'orders' ? 'Siparişler' : v === 'production' ? 'Üretim'
+                      : v === 'irsaliye' ? 'Belgeler' : v === 'expenses' ? 'Giderler'
+                      : v === 'cafe' ? 'Kafe' : v === 'market' ? 'Market'
+                      : v === 'site' ? 'Site' : v === 'resident-portal' ? 'Sakin Portalı'
+                      : v === 'appointments' ? 'Randevular' : v === 'hr' ? 'İK'
+                      : v === 'social' ? 'Sosyal Medya' : v === 'users' ? 'Kullanıcılar'
+                      : v === 'settings' ? 'Ayarlar' : v}
+                  </span>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                Değişiklik kaydedildikten sonra yeni oturumda etkili olur (yetkiler modül bazında güncellenir).
+              </p>
             </div>
           </div>
           <Separator />

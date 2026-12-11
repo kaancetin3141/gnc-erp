@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getRolePermissions } from '@/lib/rbac'
+import { getSectorAdminPermissions, resolveTenantSector } from '@/lib/tenant-sector'
 import {
   createSession, revokeSession, getServerSessionFromRequest, writeAuditLog,
 } from '@/lib/auth'
@@ -104,8 +105,16 @@ export async function POST(req: NextRequest) {
   const userPerms = JSON.parse(user.permissions || '[]') as string[]
   // 'admin.access' (Admin Paneli + Dağıtım Merkezi) yalnızca Program Admini'nde —
   // eski kayıtlardaki kalıntı yetkiler de burada süzülür (buildSessionUser ile aynı kural)
-  const permissions = Array.from(new Set([...userPerms, ...rolePerms]))
+  let permissions = Array.from(new Set([...userPerms, ...rolePerms]))
     .filter((p) => p !== 'admin.access' || user.role === 'superadmin')
+
+  // Admin rolü için sektör yetkileri — buildSessionUser ile aynı tek kaynak;
+  // giriş anındaki yanıt da oturum yenilemesiyle aynı yetki setini taşır
+  // (yoksa cafe admini ilk saniyelerde Kafe modülünü göremezdi).
+  if (user.role === 'admin' && user.tenant) {
+    const sectorPerms = getSectorAdminPermissions(resolveTenantSector(user.tenant))
+    permissions = Array.from(new Set([...permissions, ...sectorPerms]))
+  }
 
   const userAgent = req.headers.get('user-agent') ?? undefined
   const token = await createSession(user.id, userAgent)
@@ -136,6 +145,7 @@ export async function POST(req: NextRequest) {
         plan: user.tenant.plan,
         defaultCurrency: user.tenant.defaultCurrency,
         country: user.tenant.country,
+        sector: user.tenant.sector ?? null,
       },
     },
   }, { status: 200 })

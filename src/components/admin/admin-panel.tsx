@@ -6,7 +6,7 @@ import { apiGet } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 import { ROLE_LABELS, ALL_PERMISSIONS, isSuperAdmin } from '@/lib/rbac'
-import { getTenantSector, getVisiblePermissionGroups } from '@/lib/tenant-sector'
+import { resolveTenantSector, getVisiblePermissionGroups } from '@/lib/tenant-sector'
 import type { Role, PermissionKey, UserListItem, Customer, SessionUser } from '@/types'
 
 import {
@@ -689,7 +689,7 @@ function UserDetail({ user, currentUser, onChangeRole }: {
       // GNC Platform tenant'ı için getTenantSector 'crm' döner ama
       // superadmin olduğu için zaten null döner (yukarıdaki kontrol).
       // Sadece normal admin rolündeki kullanıcılar buraya düşer.
-      const sector = getTenantSector(currentUser.tenant.name)
+      const sector = resolveTenantSector(currentUser.tenant)
       const groups = getVisiblePermissionGroups(sector)
       return groups ? new Set<string>(groups) : null
     })()

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getRolePermissions } from '@/lib/rbac'
-import { getTenantSector } from '@/lib/tenant-sector'
+import { getSectorAdminPermissions, isTenantSector, resolveTenantSector } from '@/lib/tenant-sector'
 import { createSession, writeAuditLog } from '@/lib/auth'
 import { ok, err } from '@/lib/api-utils'
 import { generateInviteCode, normalizeInviteCodeInput, CODE_PREFIX } from '@/lib/invite-code'
@@ -9,8 +9,10 @@ import bcrypt from 'bcryptjs'
 
 // POST /api/auth/register — kayıt ol
 // İki mod:
-//   1) mode: 'new'  — yeni şirket kur: { companyName, name, email, password }
-//                     → tenant (davet koduyla) + admin kullanıcı oluşturur
+//   1) mode: 'new'  — yeni şirket kur: { companyName, sector, name, email, password }
+//                     → tenant (davet koduyla) + admin kullanıcı oluşturur.
+//                     sector: kurucunun seçtiği işletme türü (crm | cafe | market |
+//                     site | appointments) — modüller bu seçime göre açılır.
 //   2) mode: 'join' — davet koduyla personel katılımı: { inviteCode, name, email, password, title? }
 //                     → kodun sahibi şirketin altında 'rep' rolünde kullanıcı oluşturur
 // Kayıt sonrası otomatik oturum açılır (login ile aynı yanıt şekli + inviteCode).
@@ -84,17 +86,28 @@ export async function POST(req: NextRequest) {
   let role: string
   let title: string | null = null
   let employeeCode: string | null = null
+  // Kurucunun seçtiği sektör — 'new' modunda Tenant.sector olarak saklanır;
+  // 'join' modunda şirketin mevcut sektörü kullanılır
+  let tenantSectorValue: string | null = null
 
   if (mode === 'new') {
     const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : ''
     if (companyName.length < 2) return err('Şirket adı en az 2 karakter olmalı', 400)
 
-    // Yeni şirket + davet kodu
+    // İşletme sektörü — berber mi kafe mi? Kurucu kayıt formunda seçer;
+    // geçersiz değer gönderilirse reddet, seçilmemişse CRM varsayılan
+    const sectorInput = body.sector
+    if (sectorInput !== undefined && sectorInput !== null && !isTenantSector(sectorInput)) {
+      return err('Geçersiz işletme türü', 400)
+    }
+    const sector = isTenantSector(sectorInput) ? sectorInput : 'crm'
+
+    // Yeni şirket + davet kodu + seçilen sektör
     let created: { id: string; inviteCode: string } | null = null
     for (let attempt = 0; attempt < 5 && !created; attempt++) {
       try {
         created = await db.tenant.create({
-          data: { name: companyName, inviteCode: generateInviteCode() },
+          data: { name: companyName, inviteCode: generateInviteCode(), sector },
           select: { id: true, inviteCode: true },
         })
       } catch {
@@ -105,6 +118,7 @@ export async function POST(req: NextRequest) {
 
     tenantId = created.id
     inviteCode = created.inviteCode
+    tenantSectorValue = sector
     role = 'admin'
     title = 'Kurucu'
   } else {
@@ -116,7 +130,7 @@ export async function POST(req: NextRequest) {
     // Hem "GNC-XXXXX" hem de öneksiz "XXXXX" kabul edilir
     const tenant = await db.tenant.findFirst({
       where: { OR: [{ inviteCode: codeInput }, { inviteCode: `${CODE_PREFIX}${codeInput}` }] },
-      select: { id: true, inviteCode: true, name: true },
+      select: { id: true, inviteCode: true, name: true, sector: true },
     })
     if (!tenant || !tenant.inviteCode) {
       return err('Davet kodu bulunamadı. Şirket yöneticinizden kodu alın.', 404)
@@ -124,6 +138,7 @@ export async function POST(req: NextRequest) {
 
     tenantId = tenant.id
     inviteCode = tenant.inviteCode
+    tenantSectorValue = tenant.sector
     role = 'rep'
     title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Personel'
 
@@ -150,34 +165,13 @@ export async function POST(req: NextRequest) {
     include: { tenant: true },
   })
 
-  // Admin rolü için sektör yetkileri (buildSessionUser ile aynı mantık —
-  // kayıt yanıtı da login ile aynı yetki setini taşısın)
+  // Admin rolü için sektör yetkileri (buildSessionUser ile aynı tek kaynak).
+  // 'new' modunda kurucunun SEÇTİĞİ sektör kullanılır — isim tahmini değil;
+  // 'join' modunda personel zaten sektör yetkilerini rolünden alır.
   let allPerms = [...rolePerms]
-  if (role === 'admin') {
-    const sector = getTenantSector(user.tenant.name)
-    const sectorPerms: string[] = []
-    switch (sector) {
-      case 'cafe':
-        sectorPerms.push('cafe.view', 'cafe.manage', 'cafe.orders', 'cafe.bar', 'cafe.kitchen')
-        break
-      case 'market':
-        sectorPerms.push('market.view', 'market.pos', 'market.stock', 'market.manage')
-        break
-      case 'site':
-        sectorPerms.push('site.view', 'site.manage')
-        break
-      case 'appointments':
-        sectorPerms.push('appointments.view', 'appointments.manage')
-        break
-      default:
-        sectorPerms.push(
-          'customers.view.own', 'customers.view.team', 'customers.view.all',
-          'customers.edit', 'customers.delete',
-          'leads.import', 'leads.view', 'leads.edit', 'maps.search',
-          'deals.manage', 'tasks.manage', 'tasks.view',
-          'erp.manage', 'production.view', 'production.manage',
-        )
-    }
+  if (role === 'admin' && user.tenant) {
+    const sector = resolveTenantSector({ ...user.tenant, sector: tenantSectorValue })
+    const sectorPerms = getSectorAdminPermissions(sector)
     allPerms = Array.from(new Set([...allPerms, ...sectorPerms]))
   }
 
@@ -213,6 +207,7 @@ export async function POST(req: NextRequest) {
         plan: user.tenant.plan,
         defaultCurrency: user.tenant.defaultCurrency,
         country: user.tenant.country,
+        sector: tenantSectorValue,
       },
     },
   }, { status: 201 })

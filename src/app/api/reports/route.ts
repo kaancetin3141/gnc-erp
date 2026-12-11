@@ -4,7 +4,7 @@ import {
   getSession, requirePermission, ok, err,
   getVisibilityFilter, tenantScope,
 } from '@/lib/api-utils'
-import { getTenantSector } from '@/lib/tenant-sector'
+import { resolveTenantSector } from '@/lib/tenant-sector'
 import { normalizeSector } from '@/lib/sector-normalize'
 import { getFxToTry } from '@/lib/fx-server'
 import {
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Sektör tespiti — tenant adından
-  const sector = getTenantSector(user!.tenant.name)
+  const sector = resolveTenantSector(user!.tenant)
 
   // Tarih aralığı parametresi (7d | 30d | 90d | 6m | 1y | all)
   const url = new URL(req.url)

@@ -24,6 +24,10 @@ model Tenant {
   // (örn. "GNC-7K3QM"). Eski kayıtlar backfill edilir; yeni tenant'larda
   // register API'si ve seed üretir.
   inviteCode      String?  @unique
+  // İşletme sektörü — kayıt sırasında kurucu seçer (crm | cafe | market |
+  // site | appointments). Null ise isimden otomatik tespit (eski kayıtlar).
+  // Sektör; admin yetkilerini, sidebar modüllerini ve rapor özetini belirler.
+  sector          String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

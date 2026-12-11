@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err } from '@/lib/api-utils'
 import { isSuperAdmin, getAdminPermissionsForTenant } from '@/lib/rbac'
-import { getTenantSector } from '@/lib/tenant-sector'
+import { isTenantSector, resolveTenantSector } from '@/lib/tenant-sector'
 
 // ============================================================
 // ADMIN — İşletme (tenant) listesi
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
     defaultCurrency: t.defaultCurrency,
     country: t.country,
     createdAt: t.createdAt,
-    sector: getTenantSector(t.name),
+    sector: resolveTenantSector(t),
     counts: {
       users: t._count.users,
       customers: t._count.customers,
@@ -92,8 +92,9 @@ export async function GET(req: NextRequest) {
 //                         tenant ile birlikte TRANSACTION içinde oluşturulur,
 //                         bcrypt hash, role='admin', status='active',
 //                         yetkiler = getAdminPermissionsForTenant(name) — sektör bazlı)
-// Not: Sektör (industry) ayrı kolon DEĞİL — tenant adından otomatik
-// türetilir (getTenantSector) ve yanıtta 'sector' olarak döner.
+// Not: Sektör ayrı kolondur (Tenant.sector) — kayıt sihirbazında açıkça
+// seçilir; seçilmemişse tenant adından otomatik türetilir ve yanıtta
+// 'sector' olarak döner.
 // Response 201: { tenant: { id, name, plan, defaultCurrency, country, sector, createdAt },
 //                 admin?: { id, name, email, role, status } }
 // ============================================================
@@ -142,6 +143,15 @@ export async function POST(req: NextRequest) {
     return err('Ülke kodu 2 harf olmalı (örn. TR, US)', 400)
   }
 
+  // --- Opsiyonel: işletme türü (berber mi kafe mi?) ---
+  // Modüller bu seçime göre açılır; geçersiz değer reddedilir
+  const sector = body.sector === undefined || body.sector === null || body.sector === ''
+    ? null
+    : String(body.sector)
+  if (sector !== null && !isTenantSector(sector)) {
+    return err('Geçersiz işletme türü (crm | cafe | market | site | appointments)', 400)
+  }
+
   // --- Opsiyonel: ilk admin kullanıcısı ---
   const au = body.adminUser
   let adminInput: { name: string; email: string; password: string } | null = null
@@ -162,13 +172,13 @@ export async function POST(req: NextRequest) {
   // --- Tenant + ilk admin birlikte (transaction) ---
   const created = await db.$transaction(async (tx) => {
     const tenant = await tx.tenant.create({
-      data: { name, plan, defaultCurrency, country },
+      data: { name, plan, defaultCurrency, country, sector },
     })
 
     let admin: { id: string; name: string; email: string; role: string; status: string } | undefined
     if (adminInput) {
       // Admin yetkileri: /api/users POST admin akışıyla aynı — sektör bazlı
-      const adminPerms = getAdminPermissionsForTenant(tenant.name)
+      const adminPerms = getAdminPermissionsForTenant(tenant.name, sector)
       const u = await tx.user.create({
         data: {
           tenantId: tenant.id,
@@ -204,7 +214,7 @@ export async function POST(req: NextRequest) {
         entity: 'tenant',
         entityId: tenant.id,
         after: JSON.stringify({
-          name: tenant.name, plan: tenant.plan,
+          name: tenant.name, plan: tenant.plan, sector,
           defaultCurrency: tenant.defaultCurrency, country: tenant.country,
           ilkAdmin: admin ? { email: admin.email } : null,
         }),
@@ -222,7 +232,7 @@ export async function POST(req: NextRequest) {
       defaultCurrency: created.tenant.defaultCurrency,
       country: created.tenant.country,
       createdAt: created.tenant.createdAt,
-      sector: getTenantSector(created.tenant.name),
+      sector: resolveTenantSector(created.tenant),
     },
     admin: created.admin ?? null,
   }, 201)
