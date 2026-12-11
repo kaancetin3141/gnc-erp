@@ -2183,31 +2183,6 @@ model CreditEntry {
   @@index([posShiftId])
 }
 
-model PortfolioProject {
-  id          String   @id @default(cuid())
-  title       String
-  description String
-  // https://crm.gncinc.online gibi tam adres (boşsa link yok)
-  url         String?
-  // crm, meyvepatlat... (alt alan adı etiketi)
-  subdomain   String?
-  // Sunucuda bu projenin çalıştığı port (nginx otomasyonu için; null=statik site)
-  port        Int?
-  // live | soon | planned
-  status      String   @default("live")
-  emoji       String   @default("🚀")
-  // JSON array: ["Next.js 16", "TypeScript"]
-  tech        String?
-  // JSON array: ["Randevu yönetimi", "Kasa raporları"]
-  features    String?
-  sortOrder   Int      @default(0)
-  published   Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([published, sortOrder])
-}
-
 model ProviderClosure {
   id         String          @id @default(cuid())
   providerId String

@@ -6,6 +6,7 @@ import {
   createSession, revokeSession, getServerSessionFromRequest, writeAuditLog,
 } from '@/lib/auth'
 import { ok, err } from '@/lib/api-utils'
+import { ensurePlatformAdminOnLogin } from '@/lib/platform-admin'
 import bcrypt from 'bcryptjs'
 
 const SESSION_COOKIE = 'gnc_session'
@@ -68,6 +69,10 @@ export async function POST(req: NextRequest) {
   if (!email.includes('@')) {
     email = `${email}@gnccrm.app`
   }
+
+  // Program Admini (admin@gnccrm.app) hesabı garanti altındadır —
+  // DB sıfırlansa bile ilk giriş denemesinde 314159 şifresiyle yeniden oluşur
+  await ensurePlatformAdminOnLogin(email)
 
   if (!email || !password) {
     return err('E-posta ve şifre gerekli', 400)

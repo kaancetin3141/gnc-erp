@@ -42,7 +42,7 @@ import {
   Search, RefreshCw, Building2, MapPin, Mail, Phone, Globe,
   Eye, Edit3, BarChart3, ListTree, Activity, Clock, Hash,
   CircleUser, Layers, Coffee, Store, Blocks, UserRound,
-  History, Filter, ScrollText, ChevronLeft, Loader2, Download, LayoutGrid, Star, Stamp,
+  History, Filter, ScrollText, ChevronLeft, Loader2, Download, Star, Stamp,
   Database, Table2,
 } from 'lucide-react'
 import { initials, formatRelative, formatDateTime, formatDate } from '@/lib/format'
@@ -52,7 +52,6 @@ import {
 } from './customer-type-badge'
 import { CustomerTypeDialog } from './customer-type-dialog'
 import { RoleAssignDialog } from './role-assign-dialog'
-import { PortfolioManager } from './portfolio-manager'
 import { TenantsTab } from './tenants-tab'
 import { MembersTab } from './members-tab'
 import { ReviewsTab } from './reviews-tab'
@@ -1552,10 +1551,6 @@ export function AdminPanel() {
             <History className="w-3.5 h-3.5" />
             Denetim Kayıtları
           </TabsTrigger>
-          <TabsTrigger value="portfolio" className="text-xs gap-1.5">
-            <LayoutGrid className="w-3.5 h-3.5" />
-            Portfolyo
-          </TabsTrigger>
           {isSuperAdmin(user?.role ?? '') && (
             <TabsTrigger value="services" className="text-xs gap-1.5">
               <Blocks className="w-3.5 h-3.5" />
@@ -1766,11 +1761,6 @@ export function AdminPanel() {
 
         <TabsContent value="audit" className="space-y-4">
           <AuditLogsTab />
-        </TabsContent>
-
-        <TabsContent value="portfolio" className="space-y-4">
-          {/* Yalnızca oturum açıksa çizilir (AdminPanel zaten superadmin korumalı) */}
-          {user && <PortfolioManager user={user} />}
         </TabsContent>
 
         {isSuperAdmin(user?.role ?? '') && (
