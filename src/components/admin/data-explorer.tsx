@@ -30,7 +30,6 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -723,7 +722,7 @@ export function DataExplorer() {
                   >Sıfırla</Button>
                 </div>
               </div>
-              <ScrollArea className="max-h-72">
+              <div className="max-h-72 overflow-y-auto overscroll-contain">
                 <div className="p-2 space-y-0.5">
                   {allColumns.map((c) => (
                     <label
@@ -742,7 +741,7 @@ export function DataExplorer() {
                     </label>
                   ))}
                 </div>
-              </ScrollArea>
+              </div>
             </PopoverContent>
           </Popover>
         </div>
@@ -1310,7 +1309,10 @@ function UserFormDialog({
         role: target.role ?? 'rep',
         status: (target.status as string) ?? 'active',
         managerId: target.managerId ?? 'none',
-        permissions: [...(target.permissions ?? [])],
+        // Eski/kaldırılmış anahtarlar kaydetmeyi 400'e düşürmesin; tekilleştir
+        permissions: Array.from(new Set((target.permissions ?? []) as PermissionKey[])).filter((p) =>
+          ALL_PERMISSIONS.some((x) => x.key === p),
+        ),
       } : emptyUserForm())
     }
   }, [open, target])
@@ -1344,6 +1346,12 @@ function UserFormDialog({
         : [...f.permissions, key],
     }))
   }
+
+  // Program admini (veya yetkili aktör) için toplu seçim
+  const selectablePerms = useMemo<PermissionKey[]>(
+    () => ALL_PERMISSIONS.filter((p) => actorPerms.has(p.key)).map((p) => p.key),
+    [actorPerms],
+  )
 
   const permGroups = useMemo(() => {
     const map = new Map<string, { key: PermissionKey; label: string }[]>()
@@ -1461,19 +1469,35 @@ function UserFormDialog({
 
         {/* yetki matrisi */}
         <div className="rounded-lg border">
-          <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/30">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b bg-muted/30 flex-wrap">
             <div className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
               <span className="text-xs font-mono font-semibold">permissions[] — {form.permissions.length} seçili</span>
             </div>
-            {roleChanged && (
-              <span className="text-[10px] text-amber-600 font-mono">rol değişti → yetkiler sıfırlandı</span>
-            )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {roleChanged && (
+                <span className="text-[10px] text-amber-600 font-mono">rol değişti → yetkiler sıfırlandı</span>
+              )}
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, permissions: [...selectablePerms] }))}
+                className="rounded-md border border-emerald-200 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/60 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+              >
+                Tümünü seç
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, permissions: [] }))}
+                className="rounded-md border px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted"
+              >
+                Temizle
+              </button>
+            </div>
           </div>
-          <ScrollArea className="max-h-56">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 p-3">
+          <div className="max-h-64 overflow-y-auto overscroll-contain">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 p-3">
               {permGroups.map(([group, perms]) => (
-                <div key={group} className="mb-2">
+                <div key={group} className="mb-1">
                   <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400 mb-1">{group}</div>
                   <div className="space-y-0.5">
                     {perms.map((p) => {
@@ -1490,10 +1514,10 @@ function UserFormDialog({
                             checked={form.permissions.includes(p.key)}
                             disabled={!can}
                             onCheckedChange={() => togglePerm(p.key)}
-                            className="h-3.5 w-3.5"
+                            className="h-3.5 w-3.5 shrink-0"
                           />
-                          <span className="font-mono">{p.label}</span>
-                          {!can && <Lock className="w-2.5 h-2.5 text-muted-foreground" />}
+                          <span className="truncate">{p.label}</span>
+                          {!can && <Lock className="w-2.5 h-2.5 shrink-0 text-muted-foreground" />}
                         </label>
                       )
                     })}
@@ -1501,9 +1525,9 @@ function UserFormDialog({
                 </div>
               ))}
             </div>
-          </ScrollArea>
+          </div>
           <div className="px-3 py-2 border-t text-[10px] text-muted-foreground font-mono">
-            Kilitli yetkiler size tanımlı olmadığı için verilemez (API düzeyinde de korunur).
+            Program Admini tüm yetkileri verebilir. Kilitli görünenler yalnızca sizin yetki setinizde olmadığı için kapalıdır.
           </div>
         </div>
 
