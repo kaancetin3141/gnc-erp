@@ -7,20 +7,21 @@ import { apiGet } from '@/lib/api-client'
 import { useAppStore } from '@/store/app-store'
 import { hasPermission } from '@/lib/rbac'
 import { formatTime } from '@/lib/format'
-import { playNewAppointmentSound } from '@/lib/notification-sound'
+import { playNewAppointmentSound, unlockNotificationAudio } from '@/lib/notification-sound'
 
 // ============================================================
-// YENİ RANDEVU İZLEYİCİ (bildirim zili)
+// YENİ RANDEVU İZLEYİCİ (gerçek zamanlı)
 //
-// Görünmez bir arka plan bileşeni: 10 saniyede bir /api/appointments/feed
-// uç noktasını yoklar. Müşteri (veya başka bir personel) yeni randevu
-// oluşturduğunda:
-//   1. Kısa bir bildirim sesi çalar (Web Audio — dosyasız)
-//   2. Toast bildirimi gösterir ("Görüntüle" → Randevular)
-//   3. Açık randevu listelerini cache invalidation ile tazeler →
-//      Randevular sayfası KENDİLİĞİNDEN güncellenir
+// 6 saniyede bir /api/appointments/feed yoklanır (sekme görünürken).
+// Sekme gizliyken ağ/DB yorulmaz; sekmeye dönüldüğünde ANINDA bir tur
+// çalışır. Yeni randevu geldiğinde:
+//   1. Kısa bildirim sesi (Web Audio, mute edilebilir)
+//   2. Toast + "Randevular" aksiyonu
+//   3. Sekme gizliyse masaüstü bildirimi (izin verildiyse)
+//   4. Açık randevu sorguları invalidate → takvim/liste kendiliğinden tazelenir
+//   5. BroadcastChannel ile diğer sekmeler de tazelenir (ses tek kez çalar)
 //
-// Kullanıcının kendi manuel giriştiği randevularda zil çalmaz
+// Kullanıcının kendi manuel girdiği randevularda zil çalmaz
 // (API createdByUserId ile ayıklar).
 // ============================================================
 
@@ -43,9 +44,10 @@ interface FeedResponse {
   now: string
 }
 
-const POLL_INTERVAL = 10_000 // 10 saniye
+const POLL_INTERVAL = 6_000 // 6 saniye (görünür sekme)
 const SINCE_STORAGE_KEY = 'gnc-appt-feed-since'
 const SINCE_MAX_AGE = 10 * 60_000 // sekme kapalıyken en fazla 10 dk'lık randevular bildirim gelir
+const CHANNEL_NAME = 'gnc-appt-feed'
 
 export function AppointmentWatcher() {
   const user = useAppStore((s) => s.user)
@@ -60,9 +62,21 @@ export function AppointmentWatcher() {
   useEffect(() => {
     if (!user || !hasPermission(user, 'appointments.view')) return
 
+    // İlk etkileşimde: ses kilidini aç + (gerekiyorsa) masaüstü bildirim izni iste.
+    const onFirstGesture = () => {
+      unlockNotificationAudio()
+      try {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          void Notification.requestPermission()
+        }
+      } catch {
+        // Notification API yoksa yoksay
+      }
+    }
+    window.addEventListener('pointerdown', onFirstGesture, { once: true })
+    window.addEventListener('keydown', onFirstGesture, { once: true })
+
     // Sekme yenilendiğinde: son poll saatini geri yükle (kısa süre içindeyse)
-    // → sayfa kapalıyken gelen randevular için de bildirim çalışsın,
-    // ama 10 dk'dan eskiler sessizce geçsin (spam koruması).
     try {
       const saved = localStorage.getItem(SINCE_STORAGE_KEY)
       if (saved && Date.now() - new Date(saved).getTime() < SINCE_MAX_AGE) {
@@ -72,8 +86,32 @@ export function AppointmentWatcher() {
       // localStorage kapalıysa sorun değil
     }
 
-    async function poll() {
+    let bc: BroadcastChannel | null = null
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel(CHANNEL_NAME)
+        bc.onmessage = () => {
+          // Başka sekme ses/toast gösterdi; burada yalnız veriyi tazele.
+          qc.invalidateQueries({ queryKey: ['appointments'] })
+          qc.invalidateQueries({ queryKey: ['appointment-appointments'] })
+          qc.invalidateQueries({ queryKey: ['appointment-list'] })
+        }
+      }
+    } catch {
+      bc = null
+    }
+
+    const invalidateAll = () => {
+      qc.invalidateQueries({ queryKey: ['appointments'] })
+      qc.invalidateQueries({ queryKey: ['appointment-appointments'] })
+      qc.invalidateQueries({ queryKey: ['appointment-list'] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })
+    }
+
+    async function poll(force = false) {
       if (busyRef.current) return
+      // Gizli sekmede ağ/DB yormayalım; sekmeye dönülünce force=true ile çalışır.
+      if (typeof document !== 'undefined' && document.hidden && !force) return
       busyRef.current = true
       try {
         const path = sinceRef.current
@@ -95,29 +133,56 @@ export function AppointmentWatcher() {
           seenRef.current = new Set(Array.from(seenRef.current).slice(-250))
         }
 
-        // 1) Açık sayfaları tazele — Randevular sayfası otomatik güncellenir
-        qc.invalidateQueries({ queryKey: ['appointments'] })
-        qc.invalidateQueries({ queryKey: ['appointment-appointments'] })
-        qc.invalidateQueries({ queryKey: ['appointment-list'] })
-        qc.invalidateQueries({ queryKey: ['notifications'] })
+        invalidateAll()
+        try {
+          bc?.postMessage({ type: 'new', ids: fresh.map((f) => f.id) })
+        } catch {
+          // yoksay
+        }
 
-        // 2) Bildirim sesi (batch başına bir kez)
+        // 1) Bildirim sesi (batch başına bir kez)
         playNewAppointmentSound()
 
-        // 3) Toast bildirimleri (en fazla 3 — flood'da kirlenmesin)
-        for (const it of fresh.slice(0, 3)) {
+        // 2) Toast (en fazla 3 — flood'da kirlenmesin)
+        const label = (it: FeedItem) => {
           const parts = [it.customerName]
           if (it.service) parts.push(it.service.name)
           parts.push(formatTime(it.date))
           if (it.staff) parts.push(it.staff.name)
-          toast.success('Yeni randevu geldi', {
-            description: parts.join(' · '),
+          return parts.join(' · ')
+        }
+        for (const it of fresh.slice(0, 3)) {
+          toast.success(fresh.length > 1 ? `${fresh.length} yeni randevu geldi` : 'Yeni randevu geldi', {
+            description: label(it),
             action: {
-              label: 'Görüntüle',
+              label: 'Randevular',
               onClick: () => setView('appointments'),
             },
             duration: 9000,
           })
+        }
+
+        // 3) Sekme gizliyse masaüstü bildirimi (izin verildiyse)
+        try {
+          if (
+            typeof Notification !== 'undefined' &&
+            Notification.permission === 'granted' &&
+            document.hidden &&
+            fresh[0]
+          ) {
+            const it = fresh[0]
+            const n = new Notification(
+              fresh.length > 1 ? `${fresh.length} yeni randevu` : 'Yeni randevu',
+              { body: label(it), tag: 'gnc-appt-' + it.id, icon: '/icon.svg' },
+            )
+            n.onclick = () => {
+              window.focus()
+              setView('appointments')
+              n.close()
+            }
+          }
+        } catch {
+          // Bildirim API kısıtlıysa yoksay
         }
       } catch {
         // 401 → oturum düştü (apiClient logout yapar); ağ hatası → sessiz geç
@@ -126,13 +191,28 @@ export function AppointmentWatcher() {
       }
     }
 
+    const onVisible = () => {
+      if (!document.hidden) void poll(true)
+    }
+
     // İlk tur: baseline (eski randevular bildirim üretmez)
-    void poll()
+    void poll(true)
     timerRef.current = setInterval(() => void poll(), POLL_INTERVAL)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current)
       timerRef.current = null
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+      window.removeEventListener('pointerdown', onFirstGesture)
+      window.removeEventListener('keydown', onFirstGesture)
+      try {
+        bc?.close()
+      } catch {
+        // yoksay
+      }
     }
   }, [user, qc, setView])
 

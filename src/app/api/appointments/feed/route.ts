@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
   const items = await db.appointment.findMany({
     where,
     orderBy: { createdAt: 'desc' },
-    take: 10,
+    take: 20,
     include: {
       service: { select: { id: true, name: true } },
       staff: { select: { id: true, name: true } },

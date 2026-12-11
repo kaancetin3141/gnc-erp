@@ -47,8 +47,9 @@ import {
   Phone, MessageCircle, CheckCircle2, XCircle, Ban, History,
   UserX, Check, Clock, Trash2, Pencil, CalendarDays, AlertTriangle,
   Users, Move, LayoutGrid, Palmtree, Cake, BarChart3, Building2, ListChecks,
-  UserCircle2,
+  UserCircle2, Volume2, VolumeX, RefreshCw,
 } from 'lucide-react'
+import { isSoundEnabled, setSoundEnabled } from '@/lib/notification-sound'
 
 // ============================================================
 // Tipler
@@ -192,6 +193,35 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
     return () => clearInterval(t)
   }, [])
 
+  // Bildirim sesi tercihi (araç çubuğundan aç/kapat) — tarayıcılar arası anlık
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled())
+  useEffect(() => {
+    const onPref = (e: Event) => setSoundOn(Boolean((e as CustomEvent).detail))
+    window.addEventListener('gnc-sound-pref', onPref)
+    return () => window.removeEventListener('gnc-sound-pref', onPref)
+  }, [])
+  const nowLabel =
+    String(Math.floor(nowMin / 60)).padStart(2, '0') + ':' + String(nowMin % 60).padStart(2, '0')
+
+  // Klavye kısayolları: ←/→ dönem, T bugün, D/S/W görünüm
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'arrowleft') { e.preventDefault(); prevPeriod() }
+      else if (k === 'arrowright') { e.preventDefault(); nextPeriod() }
+      else if (k === 't') goToday()
+      else if (k === 'd') setView('day')
+      else if (k === 's') setView('staff')
+      else if (k === 'w') setView('week')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Detail dialog
   const [detailAppt, setDetailAppt] = useState<Appointment | null>(null)
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null)
@@ -272,6 +302,9 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
       )
     },
     enabled: !!providerId,
+    // 30 sn'lik güvenlik ağı: bildirim izleyicisi kaçırsa bile takvim tazelenir
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   })
   const appointments = useMemo(() => (Array.isArray(apptData) ? apptData : (apptData as unknown as { items?: Appointment[] })?.items ?? []), [apptData])
 
@@ -839,18 +872,18 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
 
   return (
     <div className="space-y-3">
-      {/* Toolbar */}
-      <Card>
+      {/* Toolbar — kaydırmada üstte kalır (profesyonel gün/hafta kullanımı) */}
+      <Card className="sticky top-0 z-30 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 shadow-sm">
         <CardContent className="p-3">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-1.5 shrink-0">
-              <Button size="icon" variant="outline" className="h-9 w-9" onClick={prevPeriod}>
+              <Button size="icon" variant="outline" className="h-9 w-9" onClick={prevPeriod} title="Önceki dönem (←)">
                 <ChevronLeft className="w-4 h-4" />
               </Button>
-              <Button size="sm" variant="outline" onClick={goToday}>
+              <Button size="sm" variant="outline" onClick={goToday} title="Bugüne dön (T)">
                 Bugün
               </Button>
-              <Button size="icon" variant="outline" className="h-9 w-9" onClick={nextPeriod}>
+              <Button size="icon" variant="outline" className="h-9 w-9" onClick={nextPeriod} title="Sonraki dönem (→)">
                 <ChevronRight className="w-4 h-4" />
               </Button>
             </div>
@@ -860,6 +893,14 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
                 {view === 'week'
                   ? `${rangeStart.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} - ${new Date(rangeEnd.getTime() - 86400000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}`
                   : currentDate.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })}
+              </span>
+              {/* Canlı saat — takvimin gerçek zamanlı olduğunu gösterir */}
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300 shrink-0">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                </span>
+                Canlı · <span className="tabular-nums">{nowLabel}</span>
               </span>
               {/* Doluluk göstergesi */}
               {view !== 'week' && utilToday && utilToday.work > 0 && (
@@ -928,6 +969,18 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
                   <span className="hidden sm:inline">Hafta</span>
                 </Button>
               </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSoundEnabled(!soundOn)
+                  toast(soundOn ? 'Bildirim sesi kapatıldı' : 'Bildirim sesi açıldı')
+                }}
+                title={soundOn ? 'Yeni randevu bildirim sesi açık' : 'Bildirim sesi kapalı'}
+              >
+                {soundOn ? <Volume2 className="w-3.5 h-3.5 sm:mr-1" /> : <VolumeX className="w-3.5 h-3.5 sm:mr-1" />}
+                <span className="hidden sm:inline">Ses</span>
+              </Button>
               <Button
                 size="sm"
                 variant="outline"
@@ -1760,7 +1813,7 @@ function SlotRow({
             data-in-hours={cell.inHours ? '1' : '0'}
             data-staff-id={cell.staffId}
             className={cn(
-              'border-r border-b relative h-7 group',
+              'border-r border-b relative h-9 group',
               isHourLine ? 'border-b-border' : 'border-b-muted/40',
               cellTimeOff
                 ? 'bg-[repeating-linear-gradient(45deg,rgba(245,158,11,0.14)_0,rgba(245,158,11,0.14)_6px,transparent_6px,transparent_12px)]'
@@ -1785,44 +1838,81 @@ function SlotRow({
             {showNow && (
               <div
                 className="absolute left-0 right-0 h-0.5 bg-rose-500/80 z-20 pointer-events-none"
-                style={{ top: Math.min(26, ((nowMin - slot.min) / 30) * 28) }}
+                style={{ top: Math.min(34, ((nowMin - slot.min) / 30) * 36) }}
               />
             )}
-            {cell.appts.map((appt) => {
-              const meta = getStatusMeta(appt.status)
-              const isCancelled = appt.status === 'iptal' || appt.status === 'reddedildi'
-              const hasOverlap = overlapIds.has(appt.id)
-              return (
-                <button
-                  key={appt.id}
-                  type="button"
-                  draggable
-                  onDragStart={(e) => {
-                    onDragStartAppt(appt)
-                    e.dataTransfer.effectAllowed = 'move'
-                    e.dataTransfer.setData('text/plain', appt.id)
-                  }}
-                  onDragEnd={onDragEndAppt}
-                  onClick={(e) => { e.stopPropagation(); onApptClick(appt) }}
-                  className={cn(
-                    'absolute inset-x-0.5 top-0.5 px-1.5 py-0.5 rounded text-[10px] text-left truncate transition-shadow hover:shadow-md z-10 cursor-grab active:cursor-grabbing',
-                    meta.bg, meta.color,
-                    isCancelled && 'opacity-50 line-through',
-                    hasOverlap && 'ring-2 ring-rose-400 ring-inset',
-                  )}
-                  title={[
-                    hasOverlap ? '⚠ Çakışma!' : null,
-                    appt.customerName,
-                    appt.service?.name ?? '',
-                    appt.staff?.name ?? 'Herhangi biri',
-                  ].filter(Boolean).join(' · ')}
-                >
-                  {hasOverlap && <span className="mr-0.5">⚠</span>}
-                  <span className="font-semibold">{appt.customerName}</span>
-                  {appt.service && <span className="opacity-80"> · {appt.service.name}</span>}
-                </button>
-              )
-            })}
+            {cell.appts.length > 0 && (
+              <div className="absolute inset-0.5 z-10 flex flex-col gap-0.5">
+                {cell.appts.slice(0, 2).map((appt) => {
+                  const meta = getStatusMeta(appt.status)
+                  const isCancelled = appt.status === 'iptal' || appt.status === 'reddedildi'
+                  const hasOverlap = overlapIds.has(appt.id)
+                  const ad = new Date(appt.date)
+                  const startMin = ad.getHours() * 60 + ad.getMinutes()
+                  const endMs = appt.endTime
+                    ? new Date(appt.endTime)
+                    : new Date(ad.getTime() + (appt.service?.duration ?? 30) * 60_000)
+                  const durMin = Math.max(5, Math.round((endMs.getTime() - ad.getTime()) / 60_000))
+                  const timeLbl = hhmm(ad) + '–' + hhmm(endMs)
+                  const isNow = cell.isToday && nowMin >= startMin && nowMin < startMin + durMin
+                  return (
+                    <button
+                      key={appt.id}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => {
+                        onDragStartAppt(appt)
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', appt.id)
+                      }}
+                      onDragEnd={onDragEndAppt}
+                      onClick={(e) => { e.stopPropagation(); onApptClick(appt) }}
+                      className={cn(
+                        'relative flex-1 min-h-0 rounded-md px-1.5 py-0.5 text-left leading-tight overflow-hidden transition-all duration-150 hover:shadow-md hover:brightness-[1.03] cursor-grab active:cursor-grabbing',
+                        'border-l-2',
+                        meta.bg, meta.color,
+                        isCancelled && 'opacity-50 line-through',
+                        hasOverlap && 'ring-2 ring-rose-400 ring-inset',
+                        isNow && 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-background',
+                      )}
+                      title={[
+                        hasOverlap ? '⚠ Çakışma!' : null,
+                        isNow ? 'Şu an devam ediyor' : null,
+                        `${hhmm(ad)}–${hhmm(endMs)} (${durMin} dk)`,
+                        appt.customerName,
+                        appt.service?.name ?? '',
+                        appt.staff?.name ?? 'Herhangi biri',
+                      ].filter(Boolean).join(' · ')}
+                    >
+                      <span className="flex items-baseline justify-between gap-1">
+                        <span className="font-semibold text-[10px] truncate">
+                          {hasOverlap && <span className="mr-0.5">⚠</span>}
+                          {appt.customerName}
+                        </span>
+                        <span className="shrink-0 text-[8px] tabular-nums opacity-70">{timeLbl}</span>
+                      </span>
+                      <span className="block truncate text-[9px] opacity-80">
+                        {appt.service?.name ?? 'Hizmet'}
+                        {appt.staff ? ` · ${appt.staff.name}` : ''}
+                      </span>
+                      {isNow && (
+                        <span className="absolute right-1 top-0.5 text-[7px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                          şimdi
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+                {cell.appts.length > 2 && (
+                  <span
+                    className="absolute -right-0.5 -top-0.5 z-20 rounded-bl bg-rose-600 px-1 text-[8px] font-bold text-white shadow"
+                    title={`Bu saatte ${cell.appts.length} randevu var`}
+                  >
+                    +{cell.appts.length - 2}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )
       })}
