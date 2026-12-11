@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { formatCurrency, formatDate, formatTime, whatsappLink, todayLocalISO, dateToLocalISO } from '@/lib/format'
-import { Calendar, CalendarDays, Plus, Scissors, Users, Clock, CheckCircle2, XCircle, Phone, MessageCircle, Store, Settings2, Zap, ShieldCheck, CheckCheck, AlertCircle, Wallet, Ban, UserCheck, UserX, RotateCcw, UserPlus, Ticket, CalendarClock } from 'lucide-react'
+import { Calendar, CalendarDays, Plus, Scissors, Users, Clock, CheckCircle2, XCircle, Phone, MessageCircle, Store, Settings2, Zap, ShieldCheck, CheckCheck, AlertCircle, Wallet, Ban, UserCheck, UserX, RotateCcw, UserPlus, Ticket, CalendarClock, Power } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { ProviderSettings } from './provider-settings'
 import { StaffManager } from './staff-manager'
@@ -41,6 +41,7 @@ interface Provider {
   phone: string | null; email: string | null; photo: string | null
   workingHoursParsed: Record<string, unknown>
   autoApprove?: boolean
+  isActive?: boolean
   staff: Staff[]; services: Service[]
   _count?: { appointments: number }
 }
@@ -134,11 +135,14 @@ export function AppointmentsView() {
     ? new Set((myStaffList?.[0]?.services ?? []).map((s) => s.id))
     : null
 
-  // Appointments for selected date
+  // Appointments for selected date — 30 sn'de bir de sessizce tazelenir
+  // (bildirim izleyicisi yeni randevuda anında invalidation yapar; bu,
+  // müşteri iptali gibi diğer değişiklikler için emniyet sağağı)
   const { data: appointments = [], isLoading } = useQuery({
     queryKey: ['appointments', providerId, selectedDate],
     queryFn: () => apiGet<Appointment[]>(`/api/appointments/providers/${providerId}/appointments?date=${selectedDate}`),
     enabled: !!providerId,
+    refetchInterval: 30_000,
   })
 
   // Gün özeti + durum filtresi (program geliştirmesi)
@@ -223,6 +227,23 @@ export function AppointmentsView() {
   // Otomatik onay — başlıkta hızlı anahtar (ayrıca İşletme Ayarları'nda da var)
   const autoApprove = provider?.autoApprove ?? true
   const [autoApproveSaving, setAutoApproveSaving] = useState(false)
+  // İşletme pasifse tek tıkla aktifleştirme (uyarı bandından)
+  const [activating, setActivating] = useState(false)
+  const activateProvider = async () => {
+    if (!providerId) return
+    setActivating(true)
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}`, { isActive: true })
+      qc.invalidateQueries({ queryKey: ['provider', providerId] })
+      qc.invalidateQueries({ queryKey: ['appointment-provider', providerId] })
+      qc.invalidateQueries({ queryKey: ['providers'] })
+      toast.success('İşletme aktifleştirildi', { description: 'Randevu sayfasında tekrar görünüyorsunuz' })
+    } catch (e) {
+      toast.error('İşletme açılamadı', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setActivating(false)
+    }
+  }
   const toggleAutoApprove = async (checked: boolean) => {
     if (!providerId) return
     setAutoApproveSaving(true)
@@ -337,6 +358,28 @@ export function AppointmentsView() {
           </Button>
         </div>
       </div>
+
+      {/* İŞLETME PASİF UYARISI — randevu sayfasında gizli, müşteri randevu alamaz */}
+      {isProviderAdmin && provider && provider.isActive === false && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 flex-wrap rounded-lg border border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40 px-4 py-2.5 text-sm text-red-900 dark:text-red-200 animate-fade-in"
+        >
+          <Store className="w-4 h-4 shrink-0" />
+          <span className="flex-1 min-w-0">
+            <strong>İşletmeniz pasif durumda.</strong> Randevu sayfasında görünmüyorsunuz — müşteriler online randevu alamaz.
+          </span>
+          <Button
+            size="sm"
+            className="h-8 bg-red-600 hover:bg-red-700 text-white"
+            onClick={activateProvider}
+            disabled={activating}
+          >
+            <Power className="w-3.5 h-3.5 mr-1.5" />
+            {activating ? 'Açılıyor...' : 'Hemen Aktifleştir'}
+          </Button>
+        </div>
+      )}
 
       <Tabs value={tab} onValueChange={(v) => {
         setTab(v)

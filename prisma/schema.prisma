@@ -1305,6 +1305,9 @@ model Appointment {
   notes         String? // internal notlar
   source        String               @default("web") // web | phone | walk_in
   reminderSent  Boolean              @default(false)
+  // Randevuyu OLUŞTURAN CRM kullanıcısı (manuel giriş). Web/misafir randevularında null.
+  // Bildirim zili: kendi oluşturduğun randevuda ses çalmasın diye takip edilir.
+  createdByUserId String?
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 

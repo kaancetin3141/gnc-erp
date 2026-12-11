@@ -96,6 +96,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
     if (!provider) return err('İşletme bulunamadı', 404)
   }
 
+  // PASİF işletme vitrinini de tamamen gizle — liste uçları isActive=true
+  // filtreler; burada direkt slug ile erişim de kapatılır.
+  if (!provider.isActive) return err('İşletme bulunamadı', 404)
+
   return ok({
     provider: {
       id: provider.id,

@@ -24,7 +24,7 @@ import {
   type DaySchedule,
   type ProviderType,
 } from '@/lib/appointment-utils'
-import { Save, Building2, Clock, Zap } from 'lucide-react'
+import { Save, Building2, Clock, Zap, Power, PowerOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ============================================================
@@ -72,6 +72,7 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
   })
   const [wh, setWh] = useState<WorkingHours>(DEFAULT_WORKING_HOURS)
   const [saving, setSaving] = useState(false)
+  const [togglingActive, setTogglingActive] = useState(false)
 
   useEffect(() => {
     if (data) {
@@ -123,6 +124,27 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
       toast.error(e instanceof Error ? e.message : 'Kaydedilemedi')
     } finally {
       setSaving(false)
+    }
+  }
+
+  // İŞLETME DURUMU — anında kayıt (Kaydet butonu beklenmez)
+  async function handleToggleActive(v: boolean) {
+    setTogglingActive(true)
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}`, { isActive: v })
+      setForm((f) => ({ ...f, isActive: v }))
+      qc.invalidateQueries({ queryKey: ['appointment-provider', providerId] })
+      qc.invalidateQueries({ queryKey: ['provider'] })
+      qc.invalidateQueries({ queryKey: ['providers'] })
+      toast.success(v ? 'İşletme aktifleştirildi' : 'İşletme pasife alındı', {
+        description: v
+          ? 'İşletmeniz artık randevu sayfasında görünüyor'
+          : 'İşletmeniz randevu sayfasından gizlendi — müşteriler randevu alamaz',
+      })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Durum güncellenemedi')
+    } finally {
+      setTogglingActive(false)
     }
   }
 
@@ -256,14 +278,41 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-3 pt-2">
+          {/* İŞLETME DURUMU — AKTİF / PASİF (anında kaydedilir) */}
+          <div className={cn(
+            'flex items-start gap-3 p-3 rounded-lg border transition-colors',
+            form.isActive
+              ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/20'
+              : 'border-red-200 bg-red-50/60 dark:border-red-900/50 dark:bg-red-950/20',
+          )}>
             <Switch
               checked={form.isActive}
-              onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
+              onCheckedChange={handleToggleActive}
+              disabled={togglingActive}
+              aria-label="İşletme durumu"
             />
-            <Label className="cursor-pointer text-sm">
-              İşletme aktif (müşteriler randevu alabilir)
-            </Label>
+            <div className="min-w-0 flex-1">
+              <Label className="cursor-pointer text-sm font-medium flex items-center gap-1.5">
+                {form.isActive ? (
+                  <><Power className="w-3.5 h-3.5 text-emerald-600" /> İşletme Durumu: Aktif</>
+                ) : (
+                  <><PowerOff className="w-3.5 h-3.5 text-red-600" /> İşletme Durumu: Pasif</>
+                )}
+              </Label>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                {form.isActive
+                  ? 'İşletmeniz randevu sayfasında görünüyor — müşteriler online randevu alabilir.'
+                  : 'İşletmeniz randevu sayfasından gizlendi — müşteriler size online randevu oluşturamaz. Tekrar açtığınızda hemen görünürsünüz.'}
+              </p>
+            </div>
+            <span className={cn(
+              'shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide',
+              form.isActive
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+            )}>
+              {togglingActive ? '...' : form.isActive ? 'Aktif' : 'Pasif'}
+            </span>
           </div>
 
           {/* OTOMATİK ONAY ANAHTARI */}

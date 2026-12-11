@@ -204,6 +204,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       status: provider.autoApprove ? 'onaylandi' : 'beklemede',
       price: service?.price || 0,
       source: source || 'web',
+      createdByUserId: user!.id,
     },
     include: {
       staff: { select: { id: true, name: true } },

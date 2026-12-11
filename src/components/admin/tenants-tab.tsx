@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -146,6 +147,27 @@ export function TenantsTab() {
       qc.invalidateQueries({ queryKey: ['admin-tenant-detail', activeId] })
     },
     onError: (e: Error) => toast.error(e.message),
+  })
+
+  // Randevu şubesi aktif/pasif — program admini kontrolü (anında uygulanır)
+  const toggleProviderActive = useMutation({
+    mutationFn: (vars: { id: string; isActive: boolean; name: string }) =>
+      apiPatch(`/api/appointments/providers/${vars.id}`, { isActive: vars.isActive }),
+    onSuccess: (_res, vars) => {
+      toast.success(
+        vars.isActive ? `${vars.name} aktifleştirildi` : `${vars.name} pasife alındı`,
+        {
+          description: vars.isActive
+            ? 'İşletme artık randevu sayfasında görünüyor'
+            : 'İşletme randevu sayfasından gizlendi — müşteriler randevu alamaz',
+        },
+      )
+      qc.invalidateQueries({ queryKey: ['admin-tenants'] })
+      qc.invalidateQueries({ queryKey: ['admin-tenant-detail', activeId] })
+      qc.invalidateQueries({ queryKey: ['providers'] })
+      qc.invalidateQueries({ queryKey: ['provider'] })
+    },
+    onError: (e: Error) => toast.error(e.message || 'Durum güncellenemedi'),
   })
 
   const assignRole = useMutation({
@@ -525,10 +547,13 @@ export function TenantsTab() {
                   <CardContent className="pt-0">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       {detail.providers.map((p) => (
-                        <div key={p.id} className="rounded-lg border p-3 flex items-center gap-3">
+                        <div key={p.id} className={cn(
+                          'rounded-lg border p-3 flex items-center gap-3 transition-opacity',
+                          !p.isActive && 'opacity-70 bg-slate-50/60 dark:bg-slate-900/30',
+                        )}>
                           <div className={cn(
                             'flex h-9 w-9 items-center justify-center rounded-md text-base',
-                            p.isActive ? 'bg-pink-50 dark:bg-pink-950/40' : 'bg-slate-100 dark:bg-slate-800 opacity-60',
+                            p.isActive ? 'bg-pink-50 dark:bg-pink-950/40' : 'bg-slate-100 dark:bg-slate-800',
                           )}>
                             {p.type === 'berber' ? '💈' : p.type === 'kuafor' ? '✂️' : p.type === 'disci' ? '🦷' : p.type === 'guzellik' ? '💄' : p.type === 'spa' ? '🧖' : '🎨'}
                           </div>
@@ -550,9 +575,33 @@ export function TenantsTab() {
                           >
                             <ImagePlus className="h-4 w-4" />
                           </Button>
-                          <Badge variant={p.isActive ? 'secondary' : 'outline'} className="text-[10px] shrink-0">
-                            {p.isActive ? 'aktif' : 'kapalı'}
-                          </Badge>
+                          {/* Aktif/Pasif — program admini anında kontrol eder */}
+                          <div
+                            className="flex flex-col items-center gap-0.5 shrink-0"
+                            title={p.isActive
+                              ? 'Aktif — randevu sayfasında görünüyor. Kapatmak için anahtarı çevirin.'
+                              : 'Pasif — randevu sayfasında gizli. Açmak için anahtarı çevirin.'}
+                          >
+                            <Switch
+                              checked={p.isActive}
+                              onCheckedChange={(v) =>
+                                toggleProviderActive.mutate({ id: p.id, isActive: v, name: p.name })
+                              }
+                              disabled={
+                                toggleProviderActive.isPending &&
+                                toggleProviderActive.variables?.id === p.id
+                              }
+                              aria-label={`${p.name} aktif/pasif`}
+                            />
+                            <span className={cn(
+                              'text-[10px] font-semibold leading-none',
+                              p.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400',
+                            )}>
+                              {toggleProviderActive.isPending && toggleProviderActive.variables?.id === p.id
+                                ? '...'
+                                : p.isActive ? 'Aktif' : 'Pasif'}
+                            </span>
+                          </div>
                         </div>
                       ))}
                     </div>
