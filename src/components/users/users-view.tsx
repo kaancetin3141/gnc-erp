@@ -106,11 +106,27 @@ const EMPTY_FORM: UserFormData = {
 
 // Formda seçilebilen roller (superadmin hariç)
 // Kafe rolleri (kasa/barmen/komi) + Market rolleri (kasiyer/depo_sorumlusu) dahil
+// Berber/kuaför personel rolleri (usta/cirak) — randevu öz-yönetim
 const SELECTABLE_ROLES: Role[] = [
   'admin', 'manager', 'rep', 'readonly', 'stock',
   'kasa', 'barmen', 'komi',
   'kasiyer', 'depo_sorumlusu',
+  'usta', 'cirak',
 ]
+
+// Yetki verilebilen kullanıcı ID'leri:
+// - admin/superadmin → şirketteki TÜM kullanıcılar (kendisi hariç)
+// - diğer roller → yalnız hiyerarşik astlar
+function getGrantableUserIds(users: UserListItem[], actor: SessionUser): string[] {
+  if (actor.role === 'admin' || actor.role === 'superadmin') {
+    return users.filter((u) => u.id !== actor.id).map((u) => u.id)
+  }
+  const visible = getVisibleUserIds(
+    users.map((u) => ({ id: u.id, managerId: u.managerId })),
+    actor.id,
+  )
+  return visible.filter((id) => id !== actor.id)
+}
 
 // ─── Yardımcılar ──────────────────────────────────────────────────
 function StatusBadge({ status }: { status: string }) {
@@ -543,14 +559,8 @@ function UserPermissionEditor({
 
   const selected = users.find((u) => u.id === selectedId) ?? null
 
-  // Actor'ın astları (getVisibleUserIds ile, self hariç)
-  const subordinates = useMemo(() => {
-    const visible = getVisibleUserIds(
-      users.map((u) => ({ id: u.id, managerId: u.managerId })),
-      actor.id,
-    )
-    return visible.filter((id) => id !== actor.id)
-  }, [users, actor])
+  // Yetki verilebilen kullanıcılar (admin için tüm şirket, diğerleri için astlar)
+  const subordinates = useMemo(() => getGrantableUserIds(users, actor), [users, actor])
 
   // Seçim değişince draft'ı hazırla
   const handleSelect = (id: string) => {
@@ -611,8 +621,8 @@ function UserPermissionEditor({
       <div className="rounded-lg border border-violet-200 bg-violet-50/50 dark:bg-violet-950/20 dark:border-violet-900/40 p-3 flex gap-2.5">
         <Shield className="w-4 h-4 text-violet-600 shrink-0 mt-0.5" />
         <p className="text-xs text-violet-900 dark:text-violet-300">
-          <span className="font-medium">Yetki devri:</span> Bir kullanıcı sadece kendisinde bulunan yetkileri ve sadece kendi astlarına verebilir.
-          Astlar hiyerarşide sizin altınızdaki kullanıcılar olarak tanımlanır.
+          <span className="font-medium">Yetki devri:</span> Şirket admini şirketteki her kullanıcıya her modül yetkisini verebilir.
+          Diğer roller yalnızca kendisinde bulunan yetkileri ve sadece kendi astlarına verebilir.
         </p>
       </div>
 
@@ -638,12 +648,12 @@ function UserPermissionEditor({
           {selectedId && selectedId !== 'none' && (
             <p className="text-[11px] text-muted-foreground">
               Aktör yetkileri: <span className="font-mono">{actorPerms.length}</span> ·
-              Astlar: <span className="font-mono">{subordinates.length}</span>
+              Yetki verilebilir: <span className="font-mono">{subordinates.length}</span>
             </p>
           )}
           {!selectedId || selectedId === 'none' ? (
             <p className="text-[11px] text-muted-foreground/80 italic mt-2">
-              Devredilebilir kullanıcı (ast) seçin.
+              Yetki vermek için bir kullanıcı seçin.
             </p>
           ) : null}
         </div>
@@ -653,7 +663,7 @@ function UserPermissionEditor({
           {!selected ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               <Shield className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              Düzenlemek için bir ast kullanıcı seçin.
+              Düzenlemek için bir kullanıcı seçin.
             </div>
           ) : (
             <ScrollArea className="h-[320px]">
@@ -683,7 +693,7 @@ function UserPermissionEditor({
                                   <div className="text-[13px] font-medium">{p.label}</div>
                                   <div className="text-[10px] text-muted-foreground font-mono">{p.key}</div>
                                 </div>
-                                {!actorHas && (
+                                {!actorHas && !editable && (
                                   <Badge variant="outline" className="text-[9px] h-4 px-1 bg-slate-50 text-slate-500 border-slate-200">
                                     yetkiniz yok
                                   </Badge>
@@ -693,7 +703,7 @@ function UserPermissionEditor({
                             {!editable && (
                               <TooltipContent>
                                 {actorHas
-                                  ? 'Bu kullanıcı astınız değil — yetki veremezsiniz.'
+                                  ? 'Bu kullanıcı için yetki veremezsiniz.'
                                   : 'Bu yetki sizde yok — devredemezsiniz.'}
                               </TooltipContent>
                             )}
@@ -739,14 +749,8 @@ function UserPermissionTreeEditor({
 
   const selected = users.find((u) => u.id === selectedId) ?? null
 
-  // Actor'ın astları (getVisibleUserIds ile, self hariç)
-  const subordinates = useMemo(() => {
-    const visible = getVisibleUserIds(
-      users.map((u) => ({ id: u.id, managerId: u.managerId })),
-      actor.id,
-    )
-    return visible.filter((id) => id !== actor.id)
-  }, [users, actor])
+  // Yetki verilebilen kullanıcılar (admin için tüm şirket, diğerleri için astlar)
+  const subordinates = useMemo(() => getGrantableUserIds(users, actor), [users, actor])
 
   return (
     <div className="space-y-4">
@@ -796,7 +800,7 @@ function UserPermissionTreeEditor({
           )}
           {!selectedId || selectedId === 'none' ? (
             <p className="text-[11px] text-muted-foreground/80 italic mt-2">
-              Yetki ağacını düzenlemek için bir ast kullanıcı seçin.
+              Yetki ağacını düzenlemek için bir kullanıcı seçin.
             </p>
           ) : null}
         </div>
@@ -806,7 +810,7 @@ function UserPermissionTreeEditor({
           {!selected ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               <ListTree className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              Ağaç görünümü için bir ast kullanıcı seçin.
+              Ağaç görünümü için bir kullanıcı seçin.
             </div>
           ) : (
             <div className="p-4">

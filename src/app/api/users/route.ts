@@ -6,8 +6,15 @@ import {
 } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { normalizePhone } from '@/lib/format'
-import { hasPermission, getRolePermissions, getAdminPermissionsForTenant } from '@/lib/rbac'
+import { hasPermission, getRolePermissions, getAdminPermissionsForTenant, ALL_PERMISSIONS, PLATFORM_ONLY_PERMISSIONS } from '@/lib/rbac'
 import type { Role, PermissionKey } from '@/types'
+
+// Geçerli roller — API'ye gönderilen rol anahtarı bu kümede olmalı
+const VALID_ROLES: Role[] = [
+  'superadmin', 'admin', 'manager', 'rep', 'readonly', 'stock',
+  'kasa', 'barmen', 'komi', 'kasiyer', 'depo_sorumlusu',
+  'usta', 'cirak',
+]
 
 // GET — kullanıcı listesi
 // users.manage varsa tenant'taki tüm kullanıcılar; yoksa yalnızca görünür kullanıcılar (self + astlar)
@@ -87,6 +94,10 @@ export async function POST(req: NextRequest) {
 
   if (!email || !name) return err('E-posta ve ad gerekli', 400)
   if (!role) return err('Rol gerekli', 400)
+  // superadmin rolü yalnızca Program Admini (platform) tarafından oluşturulabilir
+  if (!VALID_ROLES.includes(role as Role) || (role === 'superadmin' && user!.role !== 'superadmin')) {
+    return err('Geçersiz rol', 400)
+  }
 
   // Email unique kontrol
   const existing = await db.user.findUnique({ where: { email } })
@@ -106,13 +117,30 @@ export async function POST(req: NextRequest) {
     if (!manager) return err('Yönetici bulunamadı', 404)
   }
 
-  // Permissions: gönderilmişse validate (actor'ın sahip olduğu yetkiler)
+  // Permissions: gönderilmişse validate
+  // - admin/superadmin: her modül yetkisi verebilir (platform yetkileri hariç)
+  // - diğer roller: yalnızca actor'ın sahip olduğu yetkiler
   let permsToStore: PermissionKey[] = []
   if (Array.isArray(permissions) && permissions.length > 0) {
     const actorPerms = user!.permissions
-    const invalid = permissions.filter((p: string) => !actorPerms.includes(p as PermissionKey))
-    if (invalid.length > 0) {
-      return err(`Yetkiniz olmayan yetkiler verilmiş: ${invalid.join(', ')}`, 403)
+    const validKeys = new Set(ALL_PERMISSIONS.map((p) => p.key as string))
+    const unknown = permissions.filter((p: string) => !validKeys.has(p))
+    if (unknown.length > 0) {
+      return err(`Geçersiz yetki anahtarları: ${unknown.join(', ')}`, 400)
+    }
+    const isAdminActor = user!.role === 'admin' || user!.role === 'superadmin'
+    if (isAdminActor) {
+      if (user!.role === 'admin') {
+        const forbidden = permissions.filter((p: string) => PLATFORM_ONLY_PERMISSIONS.includes(p as PermissionKey))
+        if (forbidden.length > 0) {
+          return err(`Bu yetkiler yalnız Program Admini'ne aittir: ${forbidden.join(', ')}`, 403)
+        }
+      }
+    } else {
+      const invalid = permissions.filter((p: string) => !actorPerms.includes(p as PermissionKey))
+      if (invalid.length > 0) {
+        return err(`Yetkiniz olmayan yetkiler verilmiş: ${invalid.join(', ')}`, 403)
+      }
     }
     permsToStore = permissions as PermissionKey[]
   } else {

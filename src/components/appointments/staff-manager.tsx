@@ -18,13 +18,20 @@ import {
   DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
 import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { toast } from 'sonner'
 import { initials } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { StaffTimeOffDialog } from './staff-timeoff-dialog'
-import { Plus, Pencil, Trash2, Phone, User, Scissors, CalendarOff } from 'lucide-react'
+import {
+  Plus, Pencil, Trash2, Phone, User, Scissors, CalendarOff,
+  KeyRound, Link2, Unlink, Eye, EyeOff, CheckCircle2,
+} from 'lucide-react'
 
 // ============================================================
 // Tipler
@@ -46,7 +53,26 @@ interface Staff {
   isActive: boolean
   sortOrder: number
   services?: Service[]
+  user?: StaffUser | null
   _count?: { appointments: number }
+}
+
+// Personele bağlı giriş hesabı (usta/çırak öz-yönetimi)
+interface StaffUser {
+  id: string
+  name: string
+  email: string
+  role: string
+  status: string
+}
+
+interface TenantUserItem {
+  id: string
+  name: string
+  email: string
+  role: string
+  status: string
+  title?: string | null
 }
 
 interface TimeOffEntry {
@@ -61,6 +87,335 @@ interface TimeOffEntry {
 
 type StaffResponse = Staff[]
 type ServiceResponse = Service[]
+
+// ============================================================
+// Giriş Hesabı Diyaloğu — personel ↔ kullanıcı bağlantısı
+// ============================================================
+function StaffAccountDialog({
+  providerId, staff, open, onOpenChange, onDone,
+}: {
+  providerId: string
+  staff: Staff
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  onDone: () => void
+}) {
+  const qc = useQueryClient()
+  const linked = !!staff.user
+
+  const [mode, setMode] = useState<'create' | 'link'>('create')
+  const [createForm, setCreateForm] = useState({ email: '', password: '', role: 'usta' })
+  const [linkUserId, setLinkUserId] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  // Bağlanabilir kullanıcılar (şirket içindeki aktif personel hesapları)
+  const { data: usersData } = useQuery({
+    queryKey: ['staff-account-users'],
+    queryFn: () => apiGet<{ items: TenantUserItem[] }>('/api/users'),
+    enabled: open && !linked,
+  })
+  const linkCandidates = (usersData && 'items' in usersData ? usersData.items : (usersData as unknown as TenantUserItem[]) ?? [])
+    .filter((u) => u.status === 'active' && u.role !== 'admin' && u.role !== 'superadmin')
+
+  async function handleCreate() {
+    if (!createForm.email.trim() || createForm.password.length < 4) {
+      toast.error('E-posta ve en az 4 karakterli şifre gerekli')
+      return
+    }
+    setBusy(true)
+    try {
+      await apiPost(`/api/appointments/providers/${providerId}/staff/${staff.id}/account`, {
+        email: createForm.email.trim(),
+        password: createForm.password,
+        role: createForm.role,
+      })
+      toast.success('Giriş hesabı oluşturuldu ve bağlandı', {
+        description: `${staff.name} artık kendi randevularını yönetebilir.`,
+      })
+      qc.invalidateQueries({ queryKey: ['appointment-staff', providerId] })
+      onDone()
+      onOpenChange(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'İşlem başarısız')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleLink() {
+    if (!linkUserId) {
+      toast.error('Bağlanacak kullanıcıyı seçin')
+      return
+    }
+    setBusy(true)
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}/staff/${staff.id}/account`, {
+        linkUserId,
+      })
+      toast.success('Kullanıcı bu personele bağlandı', {
+        description: 'Usta yetkileri otomatik verildi (randevu + kendi takvimi).',
+      })
+      qc.invalidateQueries({ queryKey: ['appointment-staff', providerId] })
+      onDone()
+      onOpenChange(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'İşlem başarısız')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleResetPassword() {
+    if (newPassword.length < 4) {
+      toast.error('Şifre en az 4 karakter olmalı')
+      return
+    }
+    setBusy(true)
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}/staff/${staff.id}/account`, {
+        newPassword,
+      })
+      toast.success('Şifre sıfırlandı', {
+        description: `${staff.user?.email} için yeni şifre belirlendi.`,
+      })
+      setNewPassword('')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'İşlem başarısız')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRoleChange(role: string) {
+    setBusy(true)
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}/staff/${staff.id}/account`, { role })
+      toast.success('Rol güncellendi', { description: role === 'usta' ? 'Usta yetkileri verildi.' : 'Çırak yetkileri verildi.' })
+      qc.invalidateQueries({ queryKey: ['appointment-staff', providerId] })
+      onDone()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'İşlem başarısız')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleUnlink() {
+    setBusy(true)
+    try {
+      // apiDelete body desteklemediği için raw fetch
+      await fetch(`/api/appointments/providers/${providerId}/staff/${staff.id}/account`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-gnc-session': getSessionId() },
+      })
+      toast.success('Bağlantı çözüldü', {
+        description: 'Giriş hesabı silinmedi; personel kaydı yerinde kaldı.',
+      })
+      qc.invalidateQueries({ queryKey: ['appointment-staff', providerId] })
+      onDone()
+      onOpenChange(false)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'İşlem başarısız')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-emerald-600" />
+            Giriş Hesabı — {staff.name}
+          </DialogTitle>
+          <DialogDescription>
+            {linked
+              ? 'Bu personel bağlı hesabıyla giriş yapıp kendi randevularını, izinlerini ve hizmetlerini yönetebilir.'
+              : 'Personel için bir giriş hesabı oluşturun veya mevcut kullanıcıyı bağlayın. Böylece kendi randevularını kendisi yönetebilir.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        {linked ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-900/40 p-3 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <div className="font-medium text-emerald-900 dark:text-emerald-300">Bağlı hesap: {staff.user!.email}</div>
+                <div className="text-emerald-700/80 dark:text-emerald-400/80">
+                  Rol: {staff.user!.role === 'usta' ? 'Usta' : staff.user!.role === 'cirak' ? 'Çırak' : staff.user!.role}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs">Rol</Label>
+              <Select value={staff.user!.role} onValueChange={handleRoleChange} disabled={busy}>
+                <SelectTrigger className="mt-1 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="usta">Usta</SelectItem>
+                  <SelectItem value="cirak">Çırak</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Rol değişince yetkiler otomatik güncellenir (usta/çırak yetkileri).
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="acc-newpw" className="text-xs">Şifre Sıfırla</Label>
+              <div className="flex gap-2 mt-1">
+                <div className="relative flex-1">
+                  <Input
+                    id="acc-newpw"
+                    type={showPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Yeni şifre"
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((s) => !s)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <Button variant="outline" onClick={handleResetPassword} disabled={busy || newPassword.length < 4}>
+                  Sıfırla
+                </Button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t">
+              <Button
+                variant="outline"
+                onClick={handleUnlink}
+                disabled={busy}
+                className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:hover:bg-red-950/30"
+              >
+                <Unlink className="w-4 h-4 mr-1.5" />
+                Bağlantıyı Çöz
+              </Button>
+              <p className="text-[11px] text-muted-foreground mt-1.5">
+                Hesap silinmez; sadece bu personelle olan bağlantı kaldırılır.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant={mode === 'create' ? 'default' : 'outline'}
+                onClick={() => setMode('create')}
+                className={mode === 'create' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+              >
+                <KeyRound className="w-4 h-4 mr-1.5" /> Yeni Hesap
+              </Button>
+              <Button
+                variant={mode === 'link' ? 'default' : 'outline'}
+                onClick={() => setMode('link')}
+                className={mode === 'link' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+              >
+                <Link2 className="w-4 h-4 mr-1.5" /> Mevcut Kullanıcı
+              </Button>
+            </div>
+
+            {mode === 'create' ? (
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor="acc-email" className="text-xs">E-posta *</Label>
+                  <Input
+                    id="acc-email"
+                    type="email"
+                    value={createForm.email}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
+                    placeholder="usta@ornek.com"
+                    className="mt-1"
+                    autoComplete="off"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="acc-pw" className="text-xs">Şifre *</Label>
+                  <div className="relative mt-1">
+                    <Input
+                      id="acc-pw"
+                      type={showPw ? 'text' : 'password'}
+                      value={createForm.password}
+                      onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                      placeholder="En az 4 karakter"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw((s) => !s)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                    >
+                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs">Rol</Label>
+                  <Select value={createForm.role} onValueChange={(v) => setCreateForm((f) => ({ ...f, role: v }))}>
+                    <SelectTrigger className="mt-1 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="usta">Usta</SelectItem>
+                      <SelectItem value="cirak">Çırak</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Usta/çırak: yalnız kendi randevularını, izin günlerini ve hizmetlerini görür/yönetir.
+                  </p>
+                </div>
+                <Button onClick={handleCreate} disabled={busy} className="w-full bg-emerald-600 hover:bg-emerald-700">
+                  {busy ? 'Oluşturuluyor…' : 'Hesabı Oluştur ve Bağla'}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <Label className="text-xs">Şirketteki Kullanıcı</Label>
+                  <Select value={linkUserId || 'none'} onValueChange={setLinkUserId}>
+                    <SelectTrigger className="mt-1 w-full">
+                      <SelectValue placeholder="Kullanıcı seçin" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">— Seçiniz —</SelectItem>
+                      {linkCandidates.length === 0 && (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground">Bağlanabilir kullanıcı yok</div>
+                      )}
+                      {linkCandidates.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.name} · {u.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Seçilen kullanıcı usta/çırak yetkilerini alır ve bu personele bağlanır.
+                  </p>
+                </div>
+                <Button onClick={handleLink} disabled={busy || !linkUserId} className="w-full bg-emerald-600 hover:bg-emerald-700">
+                  {busy ? 'Bağlanıyor…' : 'Kullanıcıyı Bağla'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 // ============================================================
 // Staff Manager
@@ -99,6 +454,9 @@ export function StaffManager({ providerId }: { providerId: string }) {
 
   // İzin yönetimi
   const [timeOffTarget, setTimeOffTarget] = useState<Staff | null>(null)
+
+  // Giriş hesabı yönetimi
+  const [accountTarget, setAccountTarget] = useState<Staff | null>(null)
 
   // Yaklaşan izinler (önümüzdeki 60 gün) — kartlarda rozet göstermek için
   const timeOffRangeStart = new Date()
@@ -323,6 +681,30 @@ export function StaffManager({ providerId }: { providerId: string }) {
                     <span className="text-xs text-muted-foreground italic">Henüz atanmış hizmet yok</span>
                   )}
                 </div>
+                {/* Giriş hesabı durumu */}
+                <button
+                  type="button"
+                  onClick={() => setAccountTarget(s)}
+                  className={cn(
+                    'mt-3 w-full flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-accent',
+                    s.user
+                      ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/40 dark:bg-emerald-950/20'
+                      : 'border-dashed border-slate-300 dark:border-slate-700',
+                  )}
+                >
+                  <KeyRound className={cn('w-3.5 h-3.5 shrink-0', s.user ? 'text-emerald-600' : 'text-muted-foreground')} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-medium truncate">
+                      {s.user ? s.user.email : 'Giriş hesabı yok'}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {s.user
+                        ? `${s.user.role === 'usta' ? 'Usta' : s.user.role === 'cirak' ? 'Çırak' : 'Kullanıcı'} · kendi randevularını yönetir`
+                        : 'Hesap bağla → kendi randevularını yönetsin'}
+                    </span>
+                  </span>
+                  {s.user && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                </button>
                 <div className="flex items-center justify-between mt-3 pt-3 border-t">
                   <span className="text-[10px] text-muted-foreground">
                     {s._count?.appointments ?? 0} randevu
@@ -493,6 +875,19 @@ export function StaffManager({ providerId }: { providerId: string }) {
           staff={{ id: timeOffTarget.id, name: timeOffTarget.name, title: timeOffTarget.title }}
           open={!!timeOffTarget}
           onOpenChange={(o) => !o && setTimeOffTarget(null)}
+        />
+      )}
+
+      {/* Giriş hesabı diyaloğu */}
+      {accountTarget && (
+        <StaffAccountDialog
+          providerId={providerId}
+          staff={accountTarget}
+          open={!!accountTarget}
+          onOpenChange={(o) => !o && setAccountTarget(null)}
+          onDone={() => {
+            // personel listesi invalidateQueries ile yenilenir
+          }}
         />
       )}
 

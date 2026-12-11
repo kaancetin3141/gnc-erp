@@ -92,6 +92,60 @@ const PERMISSION_TREE: TreeNode = {
       ],
     },
     {
+      id: 'appointments',
+      label: 'Randevu',
+      children: [
+        { id: 'appointments-view', label: 'Randevu sistemini görüntüle', permission: 'appointments.view' },
+        { id: 'appointments-manage', label: 'Randevu yönet (personel/hizmet)', permission: 'appointments.manage' },
+        { id: 'appointments-self', label: 'Kendi randevu/çalışma saat/hizmetlerini yönet (usta/çırak)', permission: 'appointments.self' },
+      ],
+    },
+    {
+      id: 'cafe',
+      label: 'Kafe',
+      children: [
+        { id: 'cafe-view', label: 'Kafe modülünü görüntüle', permission: 'cafe.view' },
+        { id: 'cafe-manage', label: 'Kafe yönetimi (masa/menü/sipariş)', permission: 'cafe.manage' },
+        { id: 'cafe-orders', label: 'Sipariş alma (komi/kasa)', permission: 'cafe.orders' },
+        { id: 'cafe-bar', label: 'Bar istasyonu (barmen)', permission: 'cafe.bar' },
+        { id: 'cafe-kitchen', label: 'Mutfak istasyonu (komi/admin)', permission: 'cafe.kitchen' },
+      ],
+    },
+    {
+      id: 'market',
+      label: 'Market',
+      children: [
+        { id: 'market-view', label: 'Market modülünü görüntüle', permission: 'market.view' },
+        { id: 'market-pos', label: 'Kasa / POS satış (kasiyer)', permission: 'market.pos' },
+        { id: 'market-stock', label: 'Stok / Sayım / Mal kabul (depo)', permission: 'market.stock' },
+        { id: 'market-manage', label: 'Market yönetimi (admin)', permission: 'market.manage' },
+      ],
+    },
+    {
+      id: 'site',
+      label: 'Site Yönetimi',
+      children: [
+        { id: 'site-view', label: 'Site Yönetimi modülünü görüntüle', permission: 'site.view' },
+        { id: 'site-manage', label: 'Site yönet (daire, sakin, aidat, personel)', permission: 'site.manage' },
+      ],
+    },
+    {
+      id: 'expenses',
+      label: 'Giderler',
+      children: [
+        { id: 'expenses-view', label: 'Giderleri görüntüle', permission: 'expenses.view' },
+        { id: 'expenses-manage', label: 'Gider yönet', permission: 'expenses.manage' },
+      ],
+    },
+    {
+      id: 'social',
+      label: 'Sosyal Medya',
+      children: [
+        { id: 'social-view', label: 'Sosyal medya görüntüle', permission: 'social.view' },
+        { id: 'social-manage', label: 'Sosyal medya yönet (post, hesap, yayınla)', permission: 'social.manage' },
+      ],
+    },
+    {
       id: 'admin',
       label: 'Yönetim',
       children: [
@@ -151,7 +205,7 @@ function LeafNode({
             <div className="text-[13px] font-medium">{node.label}</div>
             <div className="text-[10px] text-muted-foreground font-mono">{node.permission}</div>
           </div>
-          {!actorHas && (
+          {!actorHas && !editable && (
             <Badge
               variant="outline"
               className="text-[9px] h-4 px-1 bg-slate-50 text-slate-500 border-slate-200 shrink-0"
@@ -167,7 +221,7 @@ function LeafNode({
       {!editable && (
         <TooltipContent>
           {actorHas
-            ? 'Bu kullanıcı astınız değil — yetki veremezsiniz.'
+            ? 'Bu kullanıcı için yetki veremezsiniz.'
             : 'Bu yetki sizde yok — devredemezsiniz.'}
         </TooltipContent>
       )}
@@ -424,7 +478,7 @@ export function PermissionTree({ targetUser, actor, subordinates }: Props) {
         </div>
         <div className="flex items-center gap-1.5">
           <Lock className="w-3 h-3" />
-          <span>Düzenlenemez (astınız değil veya yetkiniz yok)</span>
+          <span>Düzenlenemez (yetkiniz yok veya kullanıcı yönetiminizin dışında)</span>
         </div>
       </div>
     </div>

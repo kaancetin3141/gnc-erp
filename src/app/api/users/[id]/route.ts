@@ -5,6 +5,7 @@ import {
 } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { normalizePhone } from '@/lib/format'
+import { ALL_PERMISSIONS, PLATFORM_ONLY_PERMISSIONS } from '@/lib/rbac'
 import type { PermissionKey } from '@/types'
 
 // PATCH — kullanıcı güncelle
@@ -38,13 +39,32 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (title !== undefined) updateData.title = title || null
   if (phone !== undefined) updateData.phone = phone ? normalizePhone(phone) || phone : null
 
-  // Permissions validate: actor yalnızca kendi sahip olduğu yetkileri verebilir
+  // Permissions validate:
+  // - admin/superadmin: şirketindeki kullanıcıya her modül yetkisi verebilir
+  //   (platform yetkileri hariç) — usta yetkisi (appointments.self) gibi
+  //   kendisinde bulunmayan yetkiler de dahil.
+  // - diğer roller: yalnızca kendi sahip olduğu yetkileri verebilir
   if (permissions !== undefined) {
     const actorPerms = user!.permissions
     const newPerms = Array.isArray(permissions) ? permissions : []
-    const invalid = newPerms.filter((p: string) => !actorPerms.includes(p as PermissionKey))
-    if (invalid.length > 0) {
-      return err(`Yetkiniz olmayan yetkiler: ${invalid.join(', ')}`, 403)
+    const validKeys = new Set(ALL_PERMISSIONS.map((p) => p.key as string))
+    const unknown = newPerms.filter((p: string) => !validKeys.has(p))
+    if (unknown.length > 0) {
+      return err(`Geçersiz yetki anahtarları: ${unknown.join(', ')}`, 400)
+    }
+    const isAdminActor = user!.role === 'admin' || user!.role === 'superadmin'
+    if (isAdminActor) {
+      if (user!.role === 'admin') {
+        const forbidden = newPerms.filter((p: string) => PLATFORM_ONLY_PERMISSIONS.includes(p as PermissionKey))
+        if (forbidden.length > 0) {
+          return err(`Bu yetkiler yalnız Program Admini'ne aittir: ${forbidden.join(', ')}`, 403)
+        }
+      }
+    } else {
+      const invalid = newPerms.filter((p: string) => !actorPerms.includes(p as PermissionKey))
+      if (invalid.length > 0) {
+        return err(`Yetkiniz olmayan yetkiler: ${invalid.join(', ')}`, 403)
+      }
     }
     updateData.permissions = JSON.stringify(newPerms)
   }

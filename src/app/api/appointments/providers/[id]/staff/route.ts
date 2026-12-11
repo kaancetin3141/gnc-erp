@@ -21,7 +21,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const staff = await db.staff.findMany({
     where: { providerId: id, ...(ctx.myStaffId ? { id: ctx.myStaffId } : {}) },
-    include: { staffServices: { include: { service: true } } },
+    include: {
+      staffServices: { include: { service: true } },
+      user: { select: { id: true, name: true, email: true, role: true, status: true } },
+    },
     orderBy: { sortOrder: 'asc' },
   })
 

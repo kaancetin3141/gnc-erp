@@ -332,15 +332,30 @@ export function getVisibleUserIds(users: { id: string; managerId: string | null 
   return Array.from(result)
 }
 
+// Platform-admin yetkileri — yalnızca Program Admini (superadmin) verebilir.
+// admin.access (Admin Paneli) ve roles.manage (rol/yetki yönetimi) platforma aittir.
+export const PLATFORM_ONLY_PERMISSIONS: PermissionKey[] = ['admin.access', 'roles.manage']
+
 export function canDelegatePermission(
   actor: SessionUser,
   targetUserId: string,
   permission: PermissionKey,
   subordinates: string[],
 ): boolean {
-  if (!actor.permissions.includes(permission)) return false
   if (targetUserId === actor.id) return false
   if (!subordinates.includes(targetUserId)) return false
+
+  // Şirket admini / Program admini: şirketindeki HER kullanıcıya, kendi
+  // elinde olmasa bile (ör. appointments.self — usta yetkisi) modül yetkisi
+  // verebilir. Kendinden üstün platform yetkileri (admin.access/roles.manage)
+  // yalnız Program Admini'nde kalır.
+  if (actor.role === 'admin' || actor.role === 'superadmin') {
+    if (actor.role === 'admin' && PLATFORM_ONLY_PERMISSIONS.includes(permission)) return false
+    return true
+  }
+
+  // Diğer roller (müdür vb.): yalnız kendisinde olan yetkileri devredebilir
+  if (!actor.permissions.includes(permission)) return false
   return true
 }
 
