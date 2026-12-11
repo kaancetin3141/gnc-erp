@@ -13,6 +13,7 @@ import {
   timeOffLabel,
 } from '@/lib/appointment-timeoff'
 import { whatsappLink } from '@/lib/format'
+import { sendMail, buildAppointmentEmailHtml } from '@/lib/mailer'
 import { bearerToken, verifyToken } from '@/lib/member-auth'
 
 // ============================================================
@@ -103,6 +104,7 @@ export async function POST(req: NextRequest) {
       id: true,
       name: true,
       phone: true,
+      address: true,
       workingHours: true,
       isActive: true,
       tenantId: true,
@@ -124,6 +126,7 @@ export async function POST(req: NextRequest) {
         id: true,
         name: true,
         phone: true,
+        address: true,
         workingHours: true,
         isActive: true,
         tenantId: true,
@@ -386,6 +389,36 @@ export async function POST(req: NextRequest) {
     })
   } catch {
     // sessiz geç
+  }
+
+  // Onay e-postası — YALNIZCA best-effort: randevu yanıtını bekletmez ve
+  // SMTP tanımlı değilse sessizce atlar (sendMail Türkçe hata fırlatır).
+  const mailTo = appointment.customerEmail?.trim() || ''
+  if (mailTo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailTo)) {
+    void sendMail({
+      tenantId: provider.tenantId,
+      to: mailTo,
+      subject:
+        status === 'onaylandi'
+          ? `Randevunuz onaylandı — ${provider.name} · ${dateLabel} ${timeLabel}`
+          : `Randevu talebiniz alındı — ${provider.name} · ${dateLabel} ${timeLabel}`,
+      html: buildAppointmentEmailHtml({
+        kind: 'confirmation',
+        businessName: provider.name,
+        businessPhone: provider.phone,
+        customerName: appointment.customerName,
+        serviceName: service.name,
+        staffName: appointment.staff?.name ?? null,
+        dateLabel,
+        timeLabel,
+        status,
+        appointmentNo: appointment.id.slice(-8).toUpperCase(),
+        note: appointment.customerNote,
+        address: provider.address,
+      }),
+    }).catch((e) => {
+      console.error('[randevu-email] onay e-postası gönderilemedi:', e instanceof Error ? e.message : e)
+    })
   }
 
   return ok({

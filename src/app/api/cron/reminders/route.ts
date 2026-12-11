@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { whatsappLink } from '@/lib/format'
+import { sendMail, buildAppointmentEmailHtml } from '@/lib/mailer'
 
 // ============================================================
 // RANDEVU HATIRLATICI CRON — mini-services/appointment-reminders
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
       date: { gte: now, lte: in24h },
     },
     include: {
-      provider: { select: { id: true, name: true, phone: true, tenantId: true } },
+      provider: { select: { id: true, name: true, phone: true, address: true, tenantId: true } },
       staff: { select: { id: true, name: true } },
       service: { select: { id: true, name: true } },
     },
@@ -94,6 +95,31 @@ export async function POST(req: NextRequest) {
         businessWaLink,
       },
     })
+
+    // Hatırlatma e-postası — best-effort; SMTP yoksa sessizce atlanır.
+    if (appt.customerEmail) {
+      void sendMail({
+        tenantId: appt.provider.tenantId,
+        to: appt.customerEmail,
+        subject: `Randevu hatırlatması — ${appt.provider.name} · ${dateLabel(appt.date)} ${timeLabel(appt.date)}`,
+        html: buildAppointmentEmailHtml({
+          kind: 'reminder',
+          businessName: appt.provider.name,
+          businessPhone: appt.provider.phone,
+          customerName: appt.customerName,
+          serviceName: appt.service?.name ?? null,
+          staffName: appt.staff?.name ?? null,
+          dateLabel: dateLabel(appt.date),
+          timeLabel: timeLabel(appt.date),
+          status: appt.status,
+          appointmentNo: appt.id.slice(-8).toUpperCase(),
+          note: appt.customerNote,
+          address: appt.provider.address,
+        }),
+      }).catch((e) => {
+        console.error('[randevu-email] hatırlatma gönderilemedi:', e instanceof Error ? e.message : e)
+      })
+    }
 
     reminders.push({
       appointmentId: appt.id,

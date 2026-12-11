@@ -164,6 +164,77 @@ export function buildDocEmailHtml(opts: {
 </html>`
 }
 
+// ------------------------------------------------------------
+// Randevu e-postası (onay + hatırlatma) HTML şablonu
+// Kullanım: müşteri randevu oluşturduğunda onay, randevudan ~24 saat
+// önce hatırlatma. SMTP tenant ayarından okunur; yoksa gönderim atlanır.
+// ------------------------------------------------------------
+export function buildAppointmentEmailHtml(opts: {
+  kind: 'confirmation' | 'reminder'
+  businessName: string
+  businessPhone?: string | null
+  customerName: string
+  serviceName?: string | null
+  staffName?: string | null
+  dateLabel: string
+  timeLabel: string
+  status?: string | null
+  appointmentNo: string
+  note?: string | null
+  address?: string | null
+}): string {
+  const reminder = opts.kind === 'reminder'
+  const heading = reminder ? 'Randevu hatırlatması' : 'Randevunuz oluşturuldu'
+  const intro = reminder
+    ? `${escapeHtml(opts.businessName)} için ${escapeHtml(opts.dateLabel)} ${escapeHtml(opts.timeLabel)} randevunuz yaklaşıyor.`
+    : `${escapeHtml(opts.businessName)} için randevunuz alındı.`
+  const statusLine =
+    opts.status === 'onaylandi'
+      ? '<span style="color:#047857;font-weight:bold;">Onaylandı</span>'
+      : opts.status === 'beklemede'
+        ? '<span style="color:#b45309;font-weight:bold;">İşletme onayı bekliyor</span>'
+        : escapeHtml(String(opts.status ?? ''))
+
+  return `<!DOCTYPE html>
+<html lang="tr">
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">
+        <tr><td style="background:#111827;padding:18px 24px;">
+          <span style="color:#ffffff;font-size:17px;font-weight:bold;">${escapeHtml(opts.businessName)}</span>
+        </td></tr>
+        <tr><td style="padding:26px 24px 8px;">
+          <div style="font-size:18px;font-weight:bold;color:#111827;">${escapeHtml(heading)}</div>
+          <div style="font-size:13px;color:#6b7280;margin-top:4px;">Sayın ${escapeHtml(opts.customerName)},</div>
+          <div style="font-size:13px;color:#374151;line-height:1.7;margin-top:12px;">${intro}</div>
+        </td></tr>
+        <tr><td style="padding:10px 24px 6px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border-radius:8px;border:1px solid #e5e7eb;">
+            <tr><td style="padding:14px 16px;font-size:13px;color:#374151;line-height:2;">
+              <b>Tarih:</b> ${escapeHtml(opts.dateLabel)} · <b>Saat:</b> ${escapeHtml(opts.timeLabel)}<br/>
+              <b>Hizmet:</b> ${escapeHtml(opts.serviceName || '—')}<br/>
+              ${opts.staffName ? `<b>Personel:</b> ${escapeHtml(opts.staffName)}<br/>` : ''}
+              ${opts.status ? `<b>Durum:</b> ${statusLine}<br/>` : ''}
+              <b>Randevu No:</b> ${escapeHtml(opts.appointmentNo)}
+            </td></tr>
+          </table>
+        </td></tr>
+        ${opts.address ? `<tr><td style="padding:6px 24px;"><div style="font-size:13px;color:#374151;line-height:1.7;"><b>Adres:</b> ${escapeHtml(opts.address)}</div></td></tr>` : ''}
+        ${opts.note ? `<tr><td style="padding:6px 24px;"><div style="font-size:13px;color:#374151;line-height:1.7;border-left:3px solid #0071e3;padding-left:10px;white-space:pre-wrap;">${escapeHtml(opts.note)}</div></td></tr>` : ''}
+        <tr><td style="padding:14px 24px 26px;border-top:1px solid #f3f4f6;margin-top:12px;">
+          <div style="font-size:11px;color:#9ca3af;line-height:1.6;">
+            ${opts.businessPhone ? `Sorularınız için: ${escapeHtml(opts.businessPhone)}<br/>` : ''}
+            Bu e-posta ${escapeHtml(opts.businessName)} adına GNC CRM üzerinden gönderilmiştir.
+          </div>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
