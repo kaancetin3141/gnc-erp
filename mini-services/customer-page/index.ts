@@ -325,19 +325,21 @@ Bun.serve({
         return json(out);
       }
 
-      // --- API: uygun saatler
+      // --- API: uygun saatler (staffId ile personel bazlı; yoksa hizmeti verenler genelinde)
       const mSlots = path.match(/^\/api\/businesses\/([^/]+)\/slots$/);
       if (mSlots && method === 'GET') {
         const slug = safeDecode(mSlots[1]);
         const date = url.searchParams.get('date') || '';
         const serviceId = url.searchParams.get('serviceId') || '';
+        const staffId = url.searchParams.get('staffId') || '';
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: 'Geçerli bir tarih gerekli (YYYY-MM-DD).' }, 400);
         if (!serviceId) return json({ error: 'Hizmet (serviceId) gerekli.' }, 400);
-        const key = `slots:${slug}:${date}:${serviceId}`;
+        const key = `slots:${slug}:${date}:${serviceId}:${staffId}`;
         const hit = cacheGet(key);
         if (hit) return json(hit);
         const r = await upstream(
-          `/api/public/providers/${encodeURIComponent(slug)}/availability?date=${encodeURIComponent(date)}&serviceId=${encodeURIComponent(serviceId)}`
+          `/api/public/providers/${encodeURIComponent(slug)}/availability?date=${encodeURIComponent(date)}&serviceId=${encodeURIComponent(serviceId)}` +
+            (staffId ? `&staffId=${encodeURIComponent(staffId)}` : '')
         );
         if (r.status === 404) return json({ error: 'İşletme bulunamadı.' }, 404);
         if (!r.ok || !r.data) return json({ error: 'Uygun saatler şu anda alınamıyor. Birazdan tekrar dene.' }, 502);

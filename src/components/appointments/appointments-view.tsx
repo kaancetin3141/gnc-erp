@@ -29,6 +29,7 @@ import { MembershipTab } from '@/components/membership/membership-tab'
 import { CustomerDetailDialog } from './customer-manager'
 import { CustomerAutocomplete } from './customer-autocomplete'
 import { formatDateTime } from '@/lib/format'
+import { sendAppointmentApprovalWhatsApp, queueAppointmentApprovalWhatsApp } from '@/lib/appointment-whatsapp'
 import { useAppStore } from '@/store/app-store'
 import { MyScheduleManager } from './my-schedule-manager'
 import { MyServicesManager } from './my-services-manager'
@@ -171,9 +172,31 @@ export function AppointmentsView() {
         apiPatch(`/api/appointments/providers/${providerId}/appointments/${a.id}`, { status: 'onaylandi' }),
       ))
       qc.invalidateQueries({ queryKey: ['appointments'] })
-      toast.success(`${pending.length} randevu onaylandı`, { description: 'Müşterilere WhatsApp ile bilgi gönderebilirsiniz' })
+      // 🤖 OTOMATİK WHATSAPP: onaylanan her randevu için onay mesajı Mesaj
+      // Merkezi kuyruğuna düşer (toplu popup açılamaz) — merkezden tek tıkla gönderilir
+      void Promise.all(pending.map(async (a) => {
+        await queueAppointmentApprovalWhatsApp(a).catch(() => false)
+        await apiPatch(`/api/appointments/providers/${providerId}/appointments/${a.id}`, { reminderSent: true }).catch(() => {})
+      }))
+      toast.success(`${pending.length} randevu onaylandı`, { description: 'WhatsApp onay mesajları Mesaj Merkezi kuyruğunda — tek tıkla gönderin' })
     } catch (e) {
       toast.error('Toplu onay başarısız', { description: e instanceof Error ? e.message : '' })
+    }
+  }
+
+  // Hızlı onay + otomatik WhatsApp bilgilendirmesi (tek randevu)
+  const quickApprove = async (apt: Appointment) => {
+    if (!providerId) return
+    try {
+      await apiPatch(`/api/appointments/providers/${providerId}/appointments/${apt.id}`, { status: 'onaylandi' })
+      qc.invalidateQueries({ queryKey: ['appointments'] })
+      toast.success('Randevu onaylandı')
+      const opened = await sendAppointmentApprovalWhatsApp(apt)
+      if (!opened) toast.info('WhatsApp penceresi engellendi — mesaj Mesaj Merkezi kuyruğunda')
+      else toast.success('WhatsApp onay mesajı hazırlandı')
+      apiPatch(`/api/appointments/providers/${providerId}/appointments/${apt.id}`, { reminderSent: true }).catch(() => {})
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Onaylanamadı')
     }
   }
 
@@ -503,7 +526,7 @@ export function AppointmentsView() {
                         {/* Beklemede → hızlı onay */}
                         {apt.status === 'beklemede' && (
                           <Button size="sm" className="h-8 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
-                            onClick={async () => { await apiPatch(`/api/appointments/providers/${providerId}/appointments/${apt.id}`, { status: 'onaylandi' }); qc.invalidateQueries({ queryKey: ['appointments'] }); toast.success('Randevu onaylandı — WhatsApp ile bilgi gönderebilirsiniz') }}>
+                            onClick={() => quickApprove(apt)}>
                             <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Onayla
                           </Button>
                         )}

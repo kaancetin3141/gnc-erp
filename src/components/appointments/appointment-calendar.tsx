@@ -33,6 +33,7 @@ import {
 } from '@/lib/appointment-utils'
 import { timeOffCoversRange, timeOffLabel, findClosureConflict } from '@/lib/appointment-timeoff'
 import { formatCurrency, whatsappLink, formatPhone } from '@/lib/format'
+import { sendAppointmentApprovalWhatsApp } from '@/lib/appointment-whatsapp'
 import { cn } from '@/lib/utils'
 import { RejectDialog, type RejectTarget } from './reject-dialog'
 import { CustomerHistoryDialog } from './customer-history-dialog'
@@ -638,9 +639,31 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
       qc.invalidateQueries({ queryKey: ['appointment-appointments', providerId] })
       setDetailAppt(null)
       toast.success(`Durum: ${getStatusMeta(status).label}`)
+      // 🤖 OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
+      if (status === 'onaylandi' && appt.status !== 'onaylandi') {
+        void sendCalendarApprovalWhatsApp(appt)
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
     }
+  }
+
+  // Onay → otomatik WhatsApp bilgilendirme + "bilgi gönderildi" işareti
+  async function sendCalendarApprovalWhatsApp(appt: Appointment) {
+    const opened = await sendAppointmentApprovalWhatsApp(appt)
+    if (!opened) {
+      toast.info('WhatsApp penceresi engellendi — mesaj Mesaj Merkezi kuyruğunda')
+    }
+    try {
+      await apiPatch(
+        `/api/appointments/providers/${providerId}/appointments/${appt.id}`,
+        { reminderSent: true },
+      )
+      qc.invalidateQueries({ queryKey: ['appointment-appointments', providerId] })
+    } catch {
+      // sessiz geç
+    }
+    toast.success('WhatsApp onay mesajı hazırlandı')
   }
 
   async function handleDelete() {

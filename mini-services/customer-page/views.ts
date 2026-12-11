@@ -603,6 +603,55 @@ html.js .hero-shot-img{animation:heroZoom 1.2s var(--ease) both}
 .rev-done{display:grid;gap:8px;text-align:center;padding:34px 10px;background:var(--bg2);border-radius:var(--radius)}
 .rev-done h3{font-size:24px;font-weight:600;letter-spacing:-.01em;margin:0}
 
+/* ═══ Randevu sihirbazı (hizmet → personel → tarih/saat → bilgi) ═══ */
+.ws-bar{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.ws{display:inline-flex;align-items:center;gap:7px}
+.ws-dot{
+  display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:980px;
+  border:1px solid var(--hair-strong);color:var(--sub);font-size:13px;font-weight:600;background:#fff;
+  transition:all .25s var(--ease);flex:none;
+}
+.ws-t{font-size:13px;color:var(--sub);font-weight:500;transition:color .25s}
+.ws.done .ws-dot{background:var(--blue);border-color:var(--blue);color:#fff}
+.ws.on .ws-dot{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 0 4px rgba(0,113,227,.14)}
+.ws.on .ws-t{color:var(--ink);font-weight:600}
+@media(max-width:640px){.ws-t{display:none}.ws-bar{gap:12px}}
+.wstep{display:grid;gap:12px}
+.wstep[hidden]{display:none}
+.wstep-in{animation:wstepIn .4s var(--ease) both}
+@keyframes wstepIn{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.wstep-in{animation:none}}
+.svc-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.svc-opt{
+  display:grid;gap:4px;justify-items:start;text-align:left;padding:14px 16px;border-radius:16px;
+  border:1.5px solid var(--hair-strong);background:#fff;cursor:pointer;font:inherit;min-height:76px;
+  transition:all .2s var(--ease);align-content:center;
+}
+.svc-opt:hover{border-color:var(--sub);transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.svc-opt.on{border-color:var(--blue);background:rgba(0,113,227,.05);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+.so-name{font-size:15.5px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.so-meta{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.so-cat{font-size:11px;font-weight:600;color:var(--blue);background:rgba(0,113,227,.08);border-radius:980px;padding:2px 9px}
+.staff-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.staff-opt{
+  display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;text-align:left;
+  border:1.5px solid var(--hair-strong);background:#fff;cursor:pointer;font:inherit;min-height:72px;
+  transition:all .2s var(--ease);
+}
+.staff-opt:hover{border-color:var(--sub);transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.staff-opt.on{border-color:var(--blue);background:rgba(0,113,227,.05);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+.spo-ava{width:44px;height:44px;border-radius:980px;object-fit:cover;flex:none;background:var(--bg2);color:var(--sub);display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:600}
+.spo-any{background:rgba(0,113,227,.09);color:var(--blue);font-size:18px}
+.spo-body{display:grid;gap:2px;min-width:0}
+.spo-name{font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spo-title{font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-back{
+  display:inline-flex;align-items:center;gap:6px;justify-self:center;margin-top:4px;padding:9px 16px;
+  border:none;background:transparent;color:var(--link);font:inherit;font-size:14px;cursor:pointer;
+  border-radius:980px;min-height:38px;transition:background .15s,color .15s;
+}
+.ws-back:hover{color:var(--blue-h);background:var(--bg2)}
+
 /* ═══ Formlar ═══ */
 .field{display:grid;gap:7px}
 .f-label{font-size:14px;font-weight:600;color:var(--ink);letter-spacing:-.005em;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -1087,7 +1136,7 @@ export function homePage(baseDomain: string, gwPort?: string | null): string {
       <a class="btn btn-primary" href="#isletmeler">Randevu Al</a>
       <a class="link-more" href="#kesfet">Keşfet ${icon('chevR', 14)}</a>
     </div>
-    <button type="button" class="btn-link" id="geo-btn">${icon('pin', 15)} Konumuma göre en yakını bul ${icon('chevR', 14)}</button>
+    <button type="button" class="btn btn-geo" id="geo-btn" style="margin-top:16px">${icon('pin', 15)} Konumuma göre en yakını bul ${icon('chevR', 14)}</button>
     <p class="loc-status" id="loc-status" role="status" aria-live="polite"></p>
   </section>
 
@@ -1372,6 +1421,14 @@ export function detailPage(a: {
       currency: s.currency,
       category: s.category,
     })),
+    // sihirbaz 2. adım: bu hizmeti verebilen personeller (serviceIds ile eşleşir)
+    staff: staff.map((s) => ({
+      id: s.id,
+      name: s.name,
+      title: s.title,
+      photo: s.photo,
+      serviceIds: Array.isArray(s.serviceIds) ? s.serviceIds : [],
+    })),
     cfg: { homeUrl: a.homeUrl },
   });
 
@@ -1505,31 +1562,47 @@ export function detailPage(a: {
         ? `<section class="book-card reveal" id="randevu" aria-labelledby="book-h">
       <h2 class="section-title" id="book-h">Randevu Al</h2>
 
-      <div class="field">
-        <span class="f-eyebrow">1 · Hizmet</span>
-        <label class="f-label" for="f-service">Hizmet seç</label>
-        <select id="f-service"></select>
+      <ol class="ws-bar" id="ws-bar" aria-label="Randevu adımları">
+        <li class="ws on" id="ws-1" aria-current="step"><span class="ws-dot">1</span><span class="ws-t">Hizmet</span></li>
+        <li class="ws" id="ws-2"><span class="ws-dot">2</span><span class="ws-t">Personel</span></li>
+        <li class="ws" id="ws-3"><span class="ws-dot">3</span><span class="ws-t">Tarih &amp; Saat</span></li>
+        <li class="ws" id="ws-4"><span class="ws-dot">4</span><span class="ws-t">Bilgilerin</span></li>
+      </ol>
+
+      <div class="wstep" id="wstep-1">
+        <span class="f-eyebrow">Adım 1 · Hizmet</span>
+        <span class="f-label">Hangi hizmeti alacaksın?</span>
+        <div class="svc-opts" id="svc-opts" role="radiogroup" aria-label="Hizmet seç"></div>
       </div>
 
-      <div>
-        <span class="f-eyebrow">2 · Tarih</span>
-        <span class="f-label" id="dates-l">Tarih seç <span class="mini-note" style="font-weight:400">· önümüzdeki 14 gün</span></span>
-        <div class="dates" id="dates" role="group" aria-labelledby="dates-l"></div>
+      <div class="wstep" id="wstep-2" hidden>
+        <span class="f-eyebrow">Adım 2 · Personel</span>
+        <span class="f-label" id="staff-l">Bu hizmeti veren personeli seç</span>
+        <div class="staff-opts" id="staff-opts" role="radiogroup" aria-labelledby="staff-l"></div>
+        <button type="button" class="ws-back" data-back="1">${icon('arrowL', 14)} Hizmeti değiştir</button>
       </div>
 
-      <div>
-        <span class="f-eyebrow">3 · Saat</span>
-        <span class="f-label" id="slots-l">Saat seç</span>
-        <button type="button" class="quick-slot" id="quick-slot" hidden aria-label="İlk uygun saati seç"></button>
-        <div class="slots" id="slots" aria-live="polite" aria-labelledby="slots-l"></div>
-        <button type="button" class="wl-teaser" id="wl-open">${icon('clock', 15)} Dolu mu? Bekleme listesine gir</button>
+      <div class="wstep" id="wstep-3" hidden>
+        <span class="f-eyebrow">Adım 3 · Tarih ve saat</span>
+        <div>
+          <span class="f-label" id="dates-l">Tarih seç <span class="mini-note" style="font-weight:400">· önümüzdeki 14 gün</span></span>
+          <div class="dates" id="dates" role="group" aria-labelledby="dates-l"></div>
+        </div>
+        <div>
+          <span class="f-label" id="slots-l">Saat seç</span>
+          <button type="button" class="quick-slot" id="quick-slot" hidden aria-label="İlk uygun saati seç"></button>
+          <div class="slots" id="slots" aria-live="polite" aria-labelledby="slots-l"></div>
+          <button type="button" class="wl-teaser" id="wl-open">${icon('clock', 15)} Dolu mu? Bekleme listesine gir</button>
+        </div>
+        <button type="button" class="ws-back" data-back="2">${icon('arrowL', 14)} Personeli değiştir</button>
       </div>
 
       <p class="sumline" id="sumline" hidden></p>
 
+      <div class="wstep" id="wstep-4" hidden>
       <form id="book-form" novalidate>
         <div style="display:grid;gap:14px">
-          <span class="f-eyebrow">4 · Bilgilerin</span>
+          <span class="f-eyebrow">Adım 4 · Bilgilerin</span>
           <div class="field">
             <label class="f-label" for="f-name">Ad Soyad *</label>
             <input id="f-name" name="customerName" type="text" required minlength="2" placeholder="Örn. Ayşe Yılmaz" autocomplete="name">
@@ -1546,9 +1619,11 @@ export function detailPage(a: {
           <p class="form-err" id="form-err" hidden></p>
           <p class="mini-note" id="member-note" hidden style="text-align:center;background:rgba(0,113,227,.07);border-radius:10px;padding:8px 12px;color:var(--blue);font-weight:500"></p>
           <button type="submit" class="btn btn-submit" id="submit-btn">Randevuyu Onayla</button>
+          <button type="button" class="ws-back" data-back="3">${icon('arrowL', 14)} Tarih &amp; saati değiştir</button>
           <p class="mini-note" style="text-align:center">Üyeliksiz · Onay sonrası WhatsApp'tan iletebilirsin</p>
         </div>
       </form>
+      </div>
 
       <div class="success" id="success" hidden>
         <span class="okmark" aria-hidden="true">${icon('check', 30)}</span>
@@ -1557,6 +1632,7 @@ export function detailPage(a: {
         <div class="sumcard">
           <div class="sumrow"><span class="k">İşletme</span><span class="v" id="s-biz"></span></div>
           <div class="sumrow"><span class="k">Hizmet</span><span class="v" id="s-service"></span></div>
+          <div class="sumrow" id="s-staff-row" hidden><span class="k">Personel</span><span class="v" id="s-staff"></span></div>
           <div class="sumrow"><span class="k">Tarih &amp; Saat</span><span class="v" id="s-when"></span></div>
           <div class="sumrow"><span class="k">Ad</span><span class="v" id="s-name"></span></div>
           <div class="sumrow"><span class="k">Telefon</span><span class="v" id="s-phone"></span></div>
@@ -2303,7 +2379,7 @@ export const DETAIL_JS = `
     return p + (p.indexOf('?') === -1 ? '?' : '&') + 'XTransformPort=' + encodeURIComponent(GWPORT);
   }
   var $ = function (s) { return document.querySelector(s); };
-  var state = { serviceId: SVCS.length ? SVCS[0].id : null, date: null, time: null };
+  var state = { serviceId: null, staffId: 'any', date: null, time: null };
   // 🔁 Tekrar planlama (Randevularım → "Tekrar planla"): ?tekrar=1&service=<id>
   // Hizmet önceden seçilir, tarih/saat BOŞ başlar (kullanıcı yeni tarihi seçer)
   var URLP = new URLSearchParams(location.search);
@@ -2468,33 +2544,136 @@ export const DETAIL_JS = `
     });
   })();
 
-  // ---- hizmet select
-  var selSvc = $('#f-service');
+  // ---- 🪄 adım adım randevu sihirbazı: hizmet → personel → tarih & saat → bilgiler
+  var STAFF = Array.isArray(D.staff) ? D.staff : [];
   var datesEl = $('#dates'), slotsEl = $('#slots'), sumEl = $('#sumline');
   var form = $('#book-form'), successEl = $('#success'), errEl = $('#form-err');
+  var svcOptsEl = $('#svc-opts'), staffOptsEl = $('#staff-opts');
 
   function svcById(id) {
     for (var i = 0; i < SVCS.length; i++) if (SVCS[i].id === id) return SVCS[i];
     return null;
   }
+  function staffById(id) {
+    for (var i = 0; i < STAFF.length; i++) if (STAFF[i].id === id) return STAFF[i];
+    return null;
+  }
 
   // hizmet yoksa randevu bölümü hiç basılmaz — sadece bugün vurgusu yapılmış olabilir
-  if (!SVCS.length || !selSvc || !form || !datesEl || !slotsEl) {
+  if (!SVCS.length || !svcOptsEl || !staffOptsEl || !form || !datesEl || !slotsEl) {
     if (slotsEl) slotsEl.innerHTML = '<p class="hint">Bu işletme henüz hizmet eklememiş — randevu için telefonda ulaşabilirsin.</p>';
     return;
   }
   if (!errEl || !successEl || !sumEl) return;
 
-  if (SVCS.length) {
-    selSvc.innerHTML = SVCS.map(function (s) {
-      var lbl = s.name + ' · ' + s.duration + ' dk · ' + fmtPrice(s.price, s.currency);
-      return '<option value="' + esc(s.id) + '">' + esc(lbl) + '</option>';
-    }).join('');
-    // tekrar planlama: URL'deki hizmet geçerliyse onu önceden seç
-    if (isReplan && replanSvc && svcById(replanSvc)) state.serviceId = replanSvc;
-    selSvc.value = state.serviceId;
-    if (isReplan && state.serviceId !== replanSvc) isReplan = false; // geçersiz hizmet → normal akış
+  // ---- adım geçişi (animasyonlu)
+  var CUR_STEP = 1;
+  var STEP_HINTS = { 1: 'Hizmet seç', 2: 'Personel seç', 3: 'Tarih ve saat seç', 4: 'Bilgilerini tamamla' };
+  function goStep(n, silent) {
+    if (n < 1 || n > 4) return;
+    CUR_STEP = n;
+    hideErr();
+    for (var i = 1; i <= 4; i++) {
+      var st = document.getElementById('wstep-' + i);
+      if (st) {
+        if (i === n) {
+          st.hidden = false;
+          st.classList.remove('wstep-in');
+          void st.offsetWidth; // animasyonu yeniden tetikle
+          st.classList.add('wstep-in');
+        } else {
+          st.hidden = true;
+        }
+      }
+      var ws = document.getElementById('ws-' + i);
+      if (ws) {
+        ws.classList.toggle('on', i <= n);
+        ws.classList.toggle('done', i < n);
+        if (i === n) ws.setAttribute('aria-current', 'step');
+        else ws.removeAttribute('aria-current');
+      }
+    }
+    if (n === 4) {
+      sumEl.hidden = !(state.date && state.time);
+    }
+    try {
+      var anchor = n === 1 ? document.getElementById('ws-bar') : document.getElementById('wstep-' + n);
+      if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (_) {}
+    if (!silent) toast(STEP_HINTS[n], 'ok');
   }
+
+  var backBtns = document.querySelectorAll('.ws-back');
+  for (var bI = 0; bI < backBtns.length; bI++) {
+    (function (b) {
+      b.addEventListener('click', function () {
+        goStep(parseInt(b.getAttribute('data-back'), 10) || 1);
+      });
+    })(backBtns[bI]);
+  }
+
+  // ---- 1 · hizmet kartları
+  function renderSvcCards() {
+    var html = '';
+    for (var i = 0; i < SVCS.length; i++) {
+      var s = SVCS[i];
+      var on = s.id === state.serviceId;
+      html += '<button type="button" class="svc-opt' + (on ? ' on' : '') + '" data-svc="' + esc(s.id) + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '">' +
+        '<span class="so-name">' + esc(s.name) + '</span>' +
+        '<span class="so-meta">' + esc(s.duration + ' dk') + (typeof s.price === 'number' ? ' · ' + fmtPrice(s.price, s.currency) : '') + '</span>' +
+        (s.category ? '<span class="so-cat">' + esc(s.category) + '</span>' : '') +
+        '</button>';
+    }
+    svcOptsEl.innerHTML = html;
+  }
+
+  // ---- 2 · personel kartları — yalnız seçilen HİZMETİ verebilenler listelenir
+  function renderStaffCards() {
+    var html = '<button type="button" class="staff-opt' + (state.staffId === 'any' ? ' on' : '') + '" data-staff="any" role="radio" aria-checked="' + (state.staffId === 'any' ? 'true' : 'false') + '">' +
+      '<span class="spo-ava spo-any" aria-hidden="true">✳</span>' +
+      '<span class="spo-body"><span class="spo-name">Fark etmez</span><span class="spo-title">İlk müsait personel</span></span></button>';
+    for (var i = 0; i < STAFF.length; i++) {
+      var m = STAFF[i];
+      var ids = Array.isArray(m.serviceIds) ? m.serviceIds : [];
+      if (state.serviceId && (!ids.length || ids.indexOf(state.serviceId) === -1)) continue; // bu hizmeti veremiyor
+      var on = state.staffId === m.id;
+      var ava = m.photo
+        ? '<img class="spo-ava" src="' + esc(m.photo) + '" alt="" loading="lazy">'
+        : '<span class="spo-ava" aria-hidden="true">' + esc(String(m.name || '?').trim().charAt(0).toLocaleUpperCase('tr')) + '</span>';
+      html += '<button type="button" class="staff-opt' + (on ? ' on' : '') + '" data-staff="' + esc(m.id) + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '">' +
+        ava +
+        '<span class="spo-body"><span class="spo-name">' + esc(m.name) + '</span>' +
+        (m.title ? '<span class="spo-title">' + esc(m.title) + '</span>' : '') +
+        '</span></button>';
+    }
+    staffOptsEl.innerHTML = html;
+  }
+
+  function pickService(id) {
+    state.serviceId = id;
+    state.staffId = 'any';
+    state.time = null;
+    renderSvcCards();
+    renderStaffCards();
+    goStep(2);
+  }
+
+  svcOptsEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.svc-opt');
+    if (!b) return;
+    pickService(b.getAttribute('data-svc'));
+  });
+
+  staffOptsEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.staff-opt');
+    if (!b) return;
+    state.staffId = b.getAttribute('data-staff');
+    state.time = null;
+    renderStaffCards();
+    updateSummary();
+    goStep(3);
+    loadSlots();
+  });
 
   // ---- 14 günlük tarih gridı
   function buildDates() {
@@ -2512,17 +2691,18 @@ export const DETAIL_JS = `
     }
     datesEl.innerHTML = html;
     state.date = isReplan ? null : firstIso;
-    datesEl.addEventListener('click', function (e) {
-      var b = e.target.closest('.date-btn');
-      if (!b) return;
-      var bs = datesEl.querySelectorAll('.date-btn');
-      for (var i = 0; i < bs.length; i++) { bs[i].classList.remove('on'); bs[i].setAttribute('aria-pressed', 'false'); }
-      b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
-      state.date = b.getAttribute('data-date');
-      state.time = null;
-      loadSlots();
-    });
   }
+  // tarih seçimi — dinleyici yalnız BİR kez bağlanır (buildDates tekrar çağrılabilir)
+  datesEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.date-btn');
+    if (!b) return;
+    var bs = datesEl.querySelectorAll('.date-btn');
+    for (var i = 0; i < bs.length; i++) { bs[i].classList.remove('on'); bs[i].setAttribute('aria-pressed', 'false'); }
+    b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+    state.date = b.getAttribute('data-date');
+    state.time = null;
+    loadSlots();
+  });
 
   // ---- slotlar + "İlk uygun saat" hızlı seçimi
   var quickBtn = document.getElementById('quick-slot');
@@ -2546,15 +2726,21 @@ export const DETAIL_JS = `
     // buton bulunamazsa (nadir) doğrudan seç
     state.time = quickTime;
     updateSummary();
+    goStep(4);
     quickBtn.hidden = true;
   });
 
   function loadSlots() {
     hideErr();
     closeWaitlist(); // ⏳ yeni yükleme — otomatik açılan bekleme bölümünü kapat
-    if (!state.serviceId || !state.date) return;
+    if (!state.serviceId || !state.date) {
+      slotsEl.innerHTML = '<p class="hint">Önce hizmet ve personel seç, sonra saatler burada listelenir.</p>';
+      return;
+    }
     slotsEl.innerHTML = '<div class="slotload"><span class="spin dark"></span> Uygun saatler yükleniyor…</div>';
-    fetch(gwq('/api/businesses/' + encodeURIComponent(P.slug) + '/slots?date=' + state.date + '&serviceId=' + encodeURIComponent(state.serviceId)), { headers: { accept: 'application/json' } })
+    var q = '/api/businesses/' + encodeURIComponent(P.slug) + '/slots?date=' + state.date + '&serviceId=' + encodeURIComponent(state.serviceId);
+    if (state.staffId && state.staffId !== 'any') q += '&staffId=' + encodeURIComponent(state.staffId);
+    fetch(gwq(q), { headers: { accept: 'application/json' } })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok) {
@@ -2595,6 +2781,7 @@ export const DETAIL_JS = `
           if (quickBtn) quickBtn.hidden = true; // saat seçildi — hızlı buton gereksiz
           hideErr();
           updateSummary();
+          goStep(4);
         });
       } else {
         b.disabled = true;
@@ -2616,7 +2803,8 @@ export const DETAIL_JS = `
     var s = svcById(state.serviceId);
     if (!s || !state.date || !state.time) { sumEl.hidden = true; return; }
     var dp = state.date.split('-');
-    sumEl.innerHTML = '🧾 <b>' + esc(s.name) + '</b> · ' + esc(dp[2] + '.' + dp[1] + '.' + dp[0]) + ' <b>' + esc(state.time) + '</b>' + (typeof s.price === 'number' ? ' · ' + esc(fmtPrice(s.price, s.currency)) : '');
+    var stf = (state.staffId && state.staffId !== 'any') ? (staffById(state.staffId) || {}).name : '';
+    sumEl.innerHTML = '🧾 <b>' + esc(s.name) + '</b>' + (stf ? ' · 👤 ' + esc(stf) : '') + ' · ' + esc(dp[2] + '.' + dp[1] + '.' + dp[0]) + ' <b>' + esc(state.time) + '</b>' + (typeof s.price === 'number' ? ' · ' + esc(fmtPrice(s.price, s.currency)) : '');
     sumEl.hidden = false;
   }
 
@@ -2628,20 +2816,11 @@ export const DETAIL_JS = `
   }
   function hideErr() { errEl.hidden = true; }
 
-  // ---- hizmet seçilince
-  selSvc.addEventListener('change', function () {
-    state.serviceId = selSvc.value;
-    state.time = null;
-    loadSlots();
-  });
-
-  // ---- listedeki "Randevu Al" butonları
+  // ---- hizmet listesindeki "Randevu Al" kısayol butonları → sihirbazı 2. adımdan başlat
   document.querySelectorAll('.svc-pick').forEach(function (b) {
     b.addEventListener('click', function () {
-      selSvc.value = b.getAttribute('data-svc');
-      selSvc.dispatchEvent(new Event('change'));
-      document.getElementById('randevu').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      toast('Hizmet seçildi — tarih ve saat seç.', 'ok');
+      pickService(b.getAttribute('data-svc'));
+      try { document.getElementById('randevu').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
     });
   });
 
@@ -2655,8 +2834,10 @@ export const DETAIL_JS = `
     var hp = $('#f-web').value; // honeypot — boş kalmalı
 
     if (!SVCS.length) return showErr('Bu işletmede seçilebilir hizmet yok.');
-    if (!state.date) return showErr('Lütfen bir tarih seç.');
-    if (!state.time) return showErr('Lütfen bir saat seç.');
+    if (!state.serviceId) { goStep(1); return showErr('Lütfen bir hizmet seç.'); }
+    if (!state.staffId) { goStep(2); return showErr('Lütfen bir personel seç.'); }
+    if (!state.date) { goStep(3); return showErr('Lütfen bir tarih seç.'); }
+    if (!state.time) { goStep(3); return showErr('Lütfen bir saat seç.'); }
     if (name.length < 2) return showErr('Lütfen adını yaz (en az 2 harf).');
     if (phone.replace(/\\D/g, '').length < 10) return showErr('Geçerli bir telefon numarası gir (örn. 0555 111 22 33).');
 
@@ -2675,7 +2856,7 @@ export const DETAIL_JS = `
       body: JSON.stringify({
         providerSlug: P.slug,
         serviceId: state.serviceId,
-        staffId: null,
+        staffId: state.staffId || 'any',
         date: state.date,
         time: state.time,
         customerName: name,
@@ -2706,6 +2887,15 @@ export const DETAIL_JS = `
   function showSuccess(d) {
     $('#s-biz').textContent = d.providerName || P.name;
     $('#s-service').textContent = d.serviceName || '';
+    var sStaffRow = document.getElementById('s-staff-row');
+    if (sStaffRow) {
+      if (d.staffName) {
+        document.getElementById('s-staff').textContent = d.staffName;
+        sStaffRow.hidden = false;
+      } else {
+        sStaffRow.hidden = true;
+      }
+    }
     $('#s-when').textContent = (d.date || '') + ' ' + (d.time || '');
     $('#s-name').textContent = d.customerName || '';
     $('#s-phone').textContent = d.customerPhone || '';
@@ -2748,40 +2938,52 @@ export const DETAIL_JS = `
     } else {
       wa.style.display = 'none';
     }
-    form.hidden = true;
+    // sihirbazın tüm adımlarını + adım göstergesini gizle
+    for (var si = 1; si <= 4; si++) {
+      var sw = document.getElementById('wstep-' + si);
+      if (sw) sw.hidden = true;
+    }
+    var barEl = document.getElementById('ws-bar');
+    if (barEl) barEl.hidden = true;
     sumEl.hidden = true;
     successEl.hidden = false;
     successEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast('Randevun oluşturuldu!', 'ok');
   }
 
-  // ---- yeni randevu
+  // ---- yeni randevu — sihirbazi baştan başlat
   var again = document.getElementById('again-btn');
   if (again) again.addEventListener('click', function () {
     successEl.hidden = true;
-    form.hidden = false;
+    var barEl = document.getElementById('ws-bar');
+    if (barEl) barEl.hidden = false;
     $('#f-name').value = '';
     $('#f-phone').value = '';
     $('#f-note').value = '';
     state.time = null;
-    loadSlots();
-    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    buildDates();
+    goStep(1, true);
+    try { document.getElementById('randevu').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+    toast('Yeni randevu — hizmet seç.', 'ok');
   });
 
-  if (SVCS.length) {
-    buildDates();
-    if (isReplan) {
-      // 🔁 tekrar planlama: saatler henüz yüklenmez (tarih yok) — kullanıcıya rehber göster
-      var rs = svcById(state.serviceId) || {};
-      slotsEl.innerHTML = '<p class="hint">Tekrar planlama: <b>' + esc(rs.name || 'Hizmet') + '</b> seçili — tarih ve saat seç.</p>';
-      var replanTarget = document.getElementById('randevu');
-      if (replanTarget) replanTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      toast('Tekrar planlama — hizmet hazır: ' + (rs.name || '') + '. Tarih ve saat seç.', 'ok');
-    } else {
-      loadSlots();
-    }
+  // ---- başlangıç
+  buildDates();
+  renderSvcCards();
+  renderStaffCards();
+  if (isReplan && replanSvc && svcById(replanSvc)) {
+    // 🔁 tekrar planlama: hizmet önceden seçili → personel adımından başla
+    state.serviceId = replanSvc;
+    renderSvcCards();
+    renderStaffCards();
+    var rs = svcById(state.serviceId) || {};
+    slotsEl.innerHTML = '<p class="hint">Tekrar planlama: <b>' + esc(rs.name || 'Hizmet') + '</b> seçili — personel, tarih ve saat seç.</p>';
+    goStep(2, true);
+    try { document.getElementById('randevu').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+    toast('Tekrar planlama — personel, tarih ve saat seç.', 'ok');
   } else {
-    slotsEl.innerHTML = '<p class="hint">Bu işletme henüz hizmet eklememiş.</p>';
+    slotsEl.innerHTML = '<p class="hint">Önce hizmetini seç — saatler burada listelenecek.</p>';
+    goStep(1, true);
   }
 
   // ---- konum haritası

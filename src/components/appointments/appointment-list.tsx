@@ -26,7 +26,7 @@ import {
 import {
   formatCurrency, formatDateTime, whatsappLink, toCSV, downloadFile,
 } from '@/lib/format'
-import { sendWhatsAppTracked } from '@/lib/whatsapp-hub'
+import { sendAppointmentApprovalWhatsApp } from '@/lib/appointment-whatsapp'
 import { cn } from '@/lib/utils'
 import {
   Search, Download, MoreVertical, CheckCircle2, XCircle,
@@ -131,6 +131,10 @@ export function AppointmentList({ providerId }: { providerId: string }) {
       qc.invalidateQueries({ queryKey: ['appointment-list', providerId] })
       qc.invalidateQueries({ queryKey: ['appointment-appointments', providerId] })
       toast.success(`Durum: ${getStatusMeta(status).label}`)
+      // 🤖 OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
+      if (status === 'onaylandi' && appt.status !== 'onaylandi') {
+        void sendApprovalWhatsApp(appt)
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Güncellenemedi')
     }
@@ -149,39 +153,13 @@ export function AppointmentList({ providerId }: { providerId: string }) {
     }
   }
 
-  // Onay sonrası WhatsApp bilgilendirme — işletme müşteriye onay mesajı gönderir
-  function buildApprovalMessage(a: Appointment): string {
-    const service = a.service?.name ? a.service.name : 'randevu'
-    const staff = a.staff?.name ? ` (${a.staff.name})` : ''
-    return (
-      `Merhaba ${a.customerName}, 🎉\n\n` +
-      `${formatDateTime(a.date)} tarihli ${service}${staff} randevunuz ONAYLANDI. ✅\n\n` +
-      `⏰ Saat: ${new Date(a.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}\n` +
-      (a.service?.duration ? `⏳ Süre: ${a.service.duration} dakika\n` : '') +
-      (a.price ? `💰 Ücret: ${formatCurrency(a.price)}\n` : '') +
-      `\nGörüşmek üzere! 🙌`
-    )
-  }
-
+  // Onay sonrası WhatsApp bilgilendirme — onay verilince otomatik ya da
+  // "WhatsApp ile Bilgi Gönder" düğmesinden manuel tetiklenir
   async function sendApprovalWhatsApp(appt: Appointment) {
     // WhatsApp onay mesajı — Mesaj Merkezi kaydı + müşteriye bilgi gönder
-    try {
-      const result = await sendWhatsAppTracked({
-        phone: appt.customerPhone,
-        body: buildApprovalMessage(appt),
-        title: `Randevu Onayı — ${formatDateTime(appt.date)}`,
-        contextType: 'randevu_onay',
-        contextId: appt.id,
-        customerName: appt.customerName,
-        amount: appt.price || null,
-      })
-      if (!result.popupOpened) {
-        toast.info('WhatsApp penceresi engellendi — mesaj Mesaj Merkezi kuyruğunda')
-      }
-    } catch {
-      // kayıt başarısız olsa da WhatsApp akışı etkilenmez — yine de bildir
-      toast.error('Mesaj kaydı oluşturulamadı')
-      return
+    const opened = await sendAppointmentApprovalWhatsApp(appt)
+    if (!opened) {
+      toast.info('WhatsApp penceresi engellendi — mesaj Mesaj Merkezi kuyruğunda')
     }
     // Bilgi gönderildi olarak işaretle
     try {
