@@ -3,6 +3,24 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { isSuperAdmin } from '@/lib/rbac'
+import { ensureUniqueSlug } from '@/lib/slug'
+import { geocodeAddress, addressQuery } from '@/lib/geocode'
+
+/** Adres değişince arka planda koordinat bul (yanıtı bekletmez). */
+async function geocodeProvider(id: string, query: string): Promise<void> {
+  try {
+    const hit = await geocodeAddress(query)
+    await db.serviceProvider.update({
+      where: { id },
+      data: hit
+        ? { lat: hit.lat, lng: hit.lng, geoCheckedAt: new Date() }
+        : { geoCheckedAt: new Date() },
+    })
+    if (hit) console.log('[geocode]', id, hit.label)
+  } catch (e) {
+    console.error('[geocode] başarısız:', e instanceof Error ? e.message : e)
+  }
+}
 
 // GET — hizmet verenler listesi
 export async function GET(req: NextRequest) {
@@ -42,10 +60,16 @@ export async function POST(req: NextRequest) {
 
   if (!name) return err('İşletme adı gerekli', 400)
 
+  // Alan adı (slug) otomatik üret: randevu sitesinde /isletme/<slug>
+  const slug = await ensureUniqueSlug(String(name), async (s) =>
+    !!(await db.serviceProvider.findUnique({ where: { slug: s }, select: { id: true } })),
+  )
+
   const provider = await db.serviceProvider.create({
     data: {
       tenantId: user!.tenantId,
       name,
+      slug,
       type: type || 'berber',
       address: address || null,
       city: city || null,
@@ -73,6 +97,10 @@ export async function POST(req: NextRequest) {
     entityId: provider.id,
     after: provider,
   })
+
+  // Adres varsa koordinatı arka planda bul (randevu haritası için)
+  const q = addressQuery([provider.address, provider.district, provider.city, 'Türkiye'])
+  if (q) void geocodeProvider(provider.id, q)
 
   return ok(provider)
 }

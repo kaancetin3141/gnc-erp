@@ -3,6 +3,23 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { getAppointmentContext } from '@/lib/appointment-perms'
+import { ensureUniqueSlug } from '@/lib/slug'
+import { geocodeAddress, addressQuery } from '@/lib/geocode'
+
+async function geocodeProvider(id: string, query: string): Promise<void> {
+  try {
+    const hit = await geocodeAddress(query)
+    await db.serviceProvider.update({
+      where: { id },
+      data: hit
+        ? { lat: hit.lat, lng: hit.lng, geoCheckedAt: new Date() }
+        : { geoCheckedAt: new Date() },
+    })
+    if (hit) console.log('[geocode]', id, hit.label)
+  } catch (e) {
+    console.error('[geocode] başarısız:', e instanceof Error ? e.message : e)
+  }
+}
 
 // GET — tek hizmet veren (staff + services + appointments dahil)
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -50,12 +67,32 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   for (const key of allowed) {
     if (key in body) updateData[key] = body[key]
   }
-  // workingHours — obje gelirse JSON string'e çevir (DB kolonu String)
+  // Çalışma saatleri — obje gelirse JSON string'e çevir (DB kolonu String)
   if (updateData.workingHours && typeof updateData.workingHours === 'object') {
     updateData.workingHours = JSON.stringify(updateData.workingHours)
   }
 
+  // Adres/il/ilçe değişti mi? Değiştiyse koordinatı yeniden bul.
+  const addressTouched =
+    ('address' in body && String(body.address ?? '') !== String(existing.address ?? '')) ||
+    ('city' in body && String(body.city ?? '') !== String(existing.city ?? '')) ||
+    ('district' in body && String(body.district ?? '') !== String(existing.district ?? ''))
+
+  // Alan adı (slug) yoksa isimden otomatik üret — randevu sitesi adresi dolsun
+  if (!existing.slug && (updateData.name || existing.name)) {
+    updateData.slug = await ensureUniqueSlug(String(updateData.name ?? existing.name), async (s) =>
+      !!(await db.serviceProvider.findUnique({ where: { slug: s }, select: { id: true } })),
+    )
+  }
+
   const updated = await db.serviceProvider.update({ where: { id }, data: updateData })
+
+  // Arka planda geocode — ayarların kaydını bekletmez
+  if (addressTouched) {
+    const q = addressQuery([updated.address, updated.district, updated.city, 'Türkiye'])
+    if (q) void geocodeProvider(id, q)
+  }
+
   return ok(updated)
 }
 

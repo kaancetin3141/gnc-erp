@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { geocodeAddress } from '@/lib/geocode'
 
 // ============================================================
 // ADMIN — İşletme konumu bulma (GERÇEK geocoding)
@@ -12,8 +13,6 @@ import { writeAuditLog } from '@/lib/auth'
 // Yetki: admin.access + rol admin|superadmin; admin kendi tenant'ı ile sınırlı
 // ============================================================
 
-const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
-const USER_AGENT = 'GNC-CRM/1.0 (GNC Randevu konum servisi)'
 const MAX_PER_CALL = 8
 const MIN_DELAY_MS = 1100
 
@@ -28,21 +27,6 @@ interface GeoItem {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-async function geocodeOne(query: string): Promise<{ lat: number; lng: number; label: string } | null> {
-  const url = `${NOMINATIM_URL}?format=json&limit=1&countrycodes=tr&q=${encodeURIComponent(query)}`
-  const res = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'tr' },
-    signal: AbortSignal.timeout(8000),
-  })
-  if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`)
-  const rows = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>
-  if (!Array.isArray(rows) || rows.length === 0) return null
-  const lat = Number.parseFloat(rows[0].lat)
-  const lng = Number.parseFloat(rows[0].lon)
-  if (Number.isNaN(lat) || Number.isNaN(lng)) return null
-  return { lat, lng, label: rows[0].display_name }
-}
 
 export async function POST(req: NextRequest) {
   const user = await getSession(req)
@@ -109,7 +93,7 @@ export async function POST(req: NextRequest) {
       continue
     }
     try {
-      const hit = await geocodeOne(parts.join(', '))
+      const hit = await geocodeAddress(parts.join(', '))
       if (hit) {
         await db.serviceProvider.update({
           where: { id: p.id },
