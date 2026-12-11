@@ -122,6 +122,20 @@ model User {
   // Usta/çırak giriş hesabı ↔ personel kaydı bağlantısı (randevu öz-yönetim)
   // Bir kullanıcı en fazla BİR personel kaydına bağlı olabilir (unique).
   staffLink        Staff?       @relation("StaffUserLink")
+  passwordResets   PasswordResetToken[]
+}
+
+// Şifremi unuttum — tek kullanımlık, süreli sıfırlama jetonu (yalnız hash saklanır)
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 // Gerçek oturum tablosu — rastgele token, kullanıcı ID'si doğrudan token olarak kullanılmaz

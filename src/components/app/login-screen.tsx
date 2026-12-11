@@ -8,7 +8,11 @@ import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Building2, Shield, Database, MapPin, Mail, Lock, Eye, EyeOff, LogIn, Sparkles, AlertTriangle, Zap, ChevronDown, UserPlus, User, Ticket, Check, Copy } from 'lucide-react'
+import { Building2, Shield, Database, MapPin, Mail, Lock, Eye, EyeOff, LogIn, Sparkles, AlertTriangle, Zap, ChevronDown, UserPlus, User, Ticket, Check, Copy, KeyRound, MailCheck, ArrowLeft } from 'lucide-react'
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
 import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, type TenantSector } from '@/lib/tenant-sector'
 import type { SessionUser } from '@/types'
 
@@ -104,6 +108,84 @@ export function LoginScreen() {
   const [seeding, setSeeding] = useState(false)
   const [demoLoading, setDemoLoading] = useState<string | null>(null)
   const [showDemoAccounts, setShowDemoAccounts] = useState(false)
+
+  // ── Şifremi unuttum / sıfırlama diyalogları
+  const [forgotOpen, setForgotOpen] = useState(false)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotBusy, setForgotBusy] = useState(false)
+  const [forgotMsg, setForgotMsg] = useState<string | null>(null)
+  const [forgotErr, setForgotErr] = useState<string | null>(null)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetToken, setResetToken] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [newPw2, setNewPw2] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetMsg, setResetMsg] = useState<string | null>(null)
+  const [resetErr, setResetErr] = useState<string | null>(null)
+
+  // E-postadaki bağlantı: /?reset=<jeton> → yeni şifre diyaloğu
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('reset')
+      if (t && t.length >= 20) {
+        setResetToken(t)
+        setResetOpen(true)
+      }
+    } catch {
+      // yoksay
+    }
+  }, [])
+
+  async function handleForgot(e: React.FormEvent) {
+    e.preventDefault()
+    setForgotBusy(true)
+    setForgotErr(null)
+    setForgotMsg(null)
+    try {
+      const res = await apiPost<{ message?: string }>('/api/auth/forgot-password', {
+        email: (forgotEmail || email).trim(),
+      })
+      setForgotMsg(res?.message || 'Talebiniz alındı. Kayıtlıysa e-posta birkaç dakika içinde gelir.')
+    } catch {
+      setForgotErr('İstek gönderilemedi. Lütfen birkaç dakika sonra tekrar deneyin.')
+    } finally {
+      setForgotBusy(false)
+    }
+  }
+
+  async function handleReset(e: React.FormEvent) {
+    e.preventDefault()
+    setResetErr(null)
+    setResetMsg(null)
+    if (newPw.length < 6) {
+      setResetErr('Yeni şifre en az 6 karakter olmalı.')
+      return
+    }
+    if (newPw !== newPw2) {
+      setResetErr('Şifreler birbiriyle eşleşmiyor.')
+      return
+    }
+    setResetBusy(true)
+    try {
+      const res = await apiPost<{ message?: string }>('/api/auth/reset-password', {
+        token: resetToken,
+        password: newPw,
+      })
+      setResetMsg(res?.message || 'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.')
+      setNewPw('')
+      setNewPw2('')
+      try {
+        window.history.replaceState({}, '', window.location.pathname)
+      } catch {
+        // yoksay
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      setResetErr(msg || 'Bağlantı geçersiz ya da süresi dolmuş. Yeni bir istek oluşturun.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
 
   // ── Kayıt ──
   const [regMode, setRegMode] = useState<RegisterMode>('new')
@@ -435,6 +517,21 @@ export function LoginScreen() {
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                  </div>
+
+                  <div className="flex justify-end -mt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email.trim())
+                        setForgotMsg(null)
+                        setForgotErr(null)
+                        setForgotOpen(true)
+                      }}
+                      className="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 hover:underline dark:text-emerald-400"
+                    >
+                      Parolamı unuttum
+                    </button>
                   </div>
 
                   <Button
@@ -871,6 +968,168 @@ export function LoginScreen() {
           )}
         </div>
       </div>
+      {/* ── Şifremi unuttum ── */}
+      <Dialog
+        open={forgotOpen}
+        onOpenChange={(o) => {
+          setForgotOpen(o)
+          if (!o) {
+            setForgotMsg(null)
+            setForgotErr(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-emerald-600" />
+              Parolamı unuttum
+            </DialogTitle>
+            <DialogDescription>
+              Kayıtlı e-posta adresine 30 dakika geçerli, tek kullanımlık bir sıfırlama bağlantısı gönderilir.
+            </DialogDescription>
+          </DialogHeader>
+
+          {forgotMsg ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+              <div className="flex items-start gap-2">
+                <MailCheck className="w-4 h-4 mt-0.5 shrink-0" />
+                <div>
+                  <b>{forgotMsg}</b>
+                  <div className="mt-1.5 text-[11px] leading-relaxed opacity-90">
+                    E-posta gelmezse spam klasörünü kontrol edin. Yöneticiniz de kullanıcı listesinden şifrenizi
+                    sıfırlayabilir.
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleForgot} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-email" className="text-xs">E-posta veya kullanıcı adı</Label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="forgot-email"
+                    type="text"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="username"
+                    placeholder="ornek@gncinc.com"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    className="pl-9 h-11"
+                    disabled={forgotBusy}
+                    required
+                  />
+                </div>
+              </div>
+              {forgotErr && <p className="text-xs text-rose-600 dark:text-rose-400">{forgotErr}</p>}
+              <Button
+                type="submit"
+                disabled={forgotBusy || !forgotEmail.trim()}
+                className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {forgotBusy ? 'Gönderiliyor…' : 'Sıfırlama bağlantısı gönder'}
+              </Button>
+            </form>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setForgotOpen(false)}>
+              <ArrowLeft className="w-4 h-4 mr-1" /> Kapat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── E-postadaki bağlantı: yeni şifre ── */}
+      <Dialog
+        open={resetOpen}
+        onOpenChange={(o) => {
+          setResetOpen(o)
+          if (!o) {
+            setResetErr(null)
+            setResetMsg(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-emerald-600" />
+              Yeni şifre belirle
+            </DialogTitle>
+            <DialogDescription>
+              E-postadaki bağlantıyla geldiniz. Yeni şifreniz en az 6 karakter olmalı.
+            </DialogDescription>
+          </DialogHeader>
+
+          {resetMsg ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+              <div className="flex items-start gap-2">
+                <Check className="w-4 h-4 mt-0.5 shrink-0" />
+                <b>{resetMsg}</b>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleReset} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-pw" className="text-xs">Yeni şifre</Label>
+                <Input
+                  id="reset-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="En az 6 karakter"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  className="h-11"
+                  disabled={resetBusy}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-pw2" className="text-xs">Yeni şifre (tekrar)</Label>
+                <Input
+                  id="reset-pw2"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Şifreyi tekrar yazın"
+                  value={newPw2}
+                  onChange={(e) => setNewPw2(e.target.value)}
+                  className="h-11"
+                  disabled={resetBusy}
+                  required
+                />
+              </div>
+              {resetErr && <p className="text-xs text-rose-600 dark:text-rose-400">{resetErr}</p>}
+              <Button
+                type="submit"
+                disabled={resetBusy || !newPw || !newPw2}
+                className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {resetBusy ? 'Kaydediliyor…' : 'Şifremi güncelle'}
+              </Button>
+            </form>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setResetOpen(false)
+                setResetMsg(null)
+                setResetErr(null)
+              }}
+            >
+              {resetMsg ? 'Girişe dön' : 'Kapat'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
