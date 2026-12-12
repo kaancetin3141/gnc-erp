@@ -21,6 +21,39 @@ if [ ! -f "$SRC" ]; then
   exit 1
 fi
 
+# --- Otomatik kurtarma: ortam sifirlanmasi sonrasi bos DB kontrolu ---
+# Ortam sifirlanmalarinda gitignored db/ silinir; dev sunucu otomatik baslayip
+# BOS db olusturur (11-12 ve 12 Ara olaylari). User tablosu bos ise (uygulama
+# 0 kullaniciyla kullanilamaz) local-history dalindaki son DOLU yedegi geri
+# yukler; dolu yedek bulunamazsa yedek alip UYARI verir.
+USER_COUNT=$(bun run /home/z/my-project/scripts/db-user-count.mjs "$SRC" 2>/dev/null || echo 0)
+if [ "$USER_COUNT" = "0" ]; then
+  echo "UYARI: Veritabanı boş (kullanıcı: 0) — ortam sıfırlanması olabilir, local-history'den kurtarma deneniyor..."
+  RESTORED=0
+  for c in $(git -C /home/z/my-project log --format=%h -8 refs/heads/local-history 2>/dev/null); do
+    if git -C /home/z/my-project show "$c:db/backups/latest.db" > /tmp/lh-candidate.db 2>/dev/null; then
+      C=$(bun run /home/z/my-project/scripts/db-user-count.mjs /tmp/lh-candidate.db 2>/dev/null || echo 0)
+      if [ -n "$C" ] && [ "$C" != "0" ]; then
+        cp /tmp/lh-candidate.db "$SRC" && rm -f "$SRC-wal" "$SRC-shm"
+        echo "KURTARILDI: $c commit'indeki yedek db/custom.db'e geri yüklendi (kullanıcı: $C)"
+        RESTORED=1
+        break
+      fi
+    fi
+  done
+  rm -f /tmp/lh-candidate.db
+  if [ "$RESTORED" = "1" ]; then
+    (bunx prisma db push >/dev/null 2>&1 || echo "UYARI: prisma db push başarısız — şema farkı olabilir, manuel kontrol önerilir")
+    if pgrep -f "bun run dev" >/dev/null 2>&1; then
+      pkill -f "bun run dev" 2>/dev/null; sleep 2
+      (cd /home/z/my-project && nohup bun run dev > dev.log 2>&1 &)
+      echo "DEV: Çalışan sunucu, dosya değiştiği için yeniden başlatıldı"
+    fi
+  else
+    echo "HATA: local-history'de dolu yedek bulunamadı — yedek yine de alınıyor, MANUEL MÜDAHALE GEREKLİ"
+  fi
+fi
+
 mkdir -p "$DEST_DIR"
 DEST="$DEST_DIR/custom-$TS.db"
 
