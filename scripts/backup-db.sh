@@ -16,19 +16,17 @@ DEST_DIR="$SRC_DIR/backups"
 KEEP=20
 TS="$(date +%Y%m%d-%H%M%S)"
 
-if [ ! -f "$SRC" ]; then
-  echo "HATA: Kaynak veritabanı bulunamadı: $SRC"
-  exit 1
-fi
-
-# --- Otomatik kurtarma: ortam sifirlanmasi sonrasi bos DB kontrolu ---
-# Ortam sifirlanmalarinda gitignored db/ silinir; dev sunucu otomatik baslayip
-# BOS db olusturur (11-12 ve 12 Ara olaylari). User tablosu bos ise (uygulama
-# 0 kullaniciyla kullanilamaz) local-history dalindaki son DOLU yedegi geri
-# yukler; dolu yedek bulunamazsa yedek alip UYARI verir.
+# --- Otomatik kurtarma: ortam sifirlanmasi sonrasi bos/eksik DB kontrolu ---
+# Ortam sifirlanmalarinda gitignored db/ tamamen silinir (dosya YOK olur) veya
+# dev sunucu otomatik baslayip BOS db olusturur (11-12 ve 12 Ara olaylari).
+# User tablosu bos/eksik ise (uygulama 0 kullaniciyla kullanilamaz)
+# local-history dalindaki son DOLU yedegi geri yukler; dolu yedek bulunamazsa
+# yedek alip UYARI verir. Bu blok dosya-varlik kontrolunden ONCE gelmeli.
 USER_COUNT=$(bun run /home/z/my-project/scripts/db-user-count.mjs "$SRC" 2>/dev/null || echo 0)
-if [ "$USER_COUNT" = "0" ]; then
-  echo "UYARI: Veritabanı boş (kullanıcı: 0) — ortam sıfırlanması olabilir, local-history'den kurtarma deneniyor..."
+if [ ! -f "$SRC" ] || [ "$USER_COUNT" = "0" ]; then
+  if [ "$USER_COUNT" = "0" ]; then
+    echo "UYARI: Veritabanı boş veya yok (kullanıcı: 0) — ortam sıfırlanması olabilir, local-history'den kurtarma deneniyor..."
+  fi
   RESTORED=0
   for c in $(git -C /home/z/my-project log --format=%h -8 refs/heads/local-history 2>/dev/null); do
     if git -C /home/z/my-project show "$c:db/backups/latest.db" > /tmp/lh-candidate.db 2>/dev/null; then
@@ -48,6 +46,9 @@ if [ "$USER_COUNT" = "0" ]; then
       pkill -f "bun run dev" 2>/dev/null; sleep 2
       (cd /home/z/my-project && nohup bun run dev > dev.log 2>&1 &)
       echo "DEV: Çalışan sunucu, dosya değiştiği için yeniden başlatıldı"
+    else
+      (cd /home/z/my-project && nohup bun run dev > dev.log 2>&1 &)
+      echo "DEV: Sunucu çalışmıyordu, kurtarma sonrası başlatıldı"
     fi
   else
     echo "HATA: local-history'de dolu yedek bulunamadı — yedek yine de alınıyor, MANUEL MÜDAHALE GEREKLİ"
