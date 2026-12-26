@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
 import { ok, err } from '@/lib/api-utils'
 import {
   bearerToken, verifyToken, phoneSuffix, rawPhoneDigits, checkRateLimit,
@@ -21,12 +22,6 @@ import {
 // ============================================================
 
 const BLOCKED_STATUSES = ['iptal', 'reddedildi']
-
-function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
-}
 
 /** Randevu değerlendirilebilir mi: geçmiş tarih ya da tamamlandı. */
 function isEligible(a: { date: Date; status: string }): boolean {

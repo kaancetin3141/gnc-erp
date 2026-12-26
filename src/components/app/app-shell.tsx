@@ -184,13 +184,13 @@ function AuthenticatedApp() {
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar />
         <main className="flex-1 overflow-y-auto custom-scroll">
-          {/* Varsayılan (1234) şifre uyarı şeridi — O-01 */}
+          {/* Varsayılan şifre uyarı şeridi — O-01 */}
           {mustChangePassword && !pwBannerDismissed && (
             <div className="mx-auto max-w-[1600px] px-4 pt-4 lg:px-6">
               <div className="flex items-center gap-3 flex-wrap rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 px-4 py-2.5 text-sm text-amber-900 dark:text-amber-200" role="alert">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span className="flex-1 min-w-0">
-                  <strong>Güvenlik uyarısı:</strong> Varsayılan şifre (1234) ile giriş yaptınız.
+                  <strong>Güvenlik uyarısı:</strong> Herkesin bildiği varsayılan şifreyle giriş yaptınız.
                   Hesabınızın güvende olması için şifrenizi değiştirin.
                 </span>
                 <Button size="sm" className="h-8 bg-amber-600 hover:bg-amber-700 text-white" onClick={() => setPwOpen(true)}>

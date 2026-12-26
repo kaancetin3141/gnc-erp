@@ -5,8 +5,7 @@
 // - Socket.io path '/' DEĞİŞMEZ (Caddy forwarding kuralı)
 // - Sadece YAYINCI: mesajlar REST (/api/messages) üzerinden yazılır,
 //   Next.js API route'u POST /internal/emit ile bu servise bildirir.
-// - Kimlik doğrulama: socket.auth = { token } → Session tablosu,
-//   bulunamazsa geçici uyumluluk: token = user id (eski demo oturumlar).
+// - Kimlik doğrulama: socket.auth = { token } → yalnız Session tablosu.
 // ============================================================
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'http'
@@ -14,7 +13,9 @@ import { Server } from 'socket.io'
 import { PrismaClient } from '@prisma/client'
 
 const PORT = 3005 // SABİT — Fruit Storm artık 3003'te (3003=customer oyun, 3002=customer-page, 3004=KaloriAI)
-const INTERNAL_SECRET = 'gnc-internal-chat-2026'
+// Ana uygulamadaki CHAT_INTERNAL_SECRET ile aynı olmalı; yoksa /internal/emit kapalıdır
+const INTERNAL_SECRET = process.env.CHAT_INTERNAL_SECRET
+if (!INTERNAL_SECRET) console.warn('CHAT_INTERNAL_SECRET tanımlı değil — canlı bildirimler kapalı')
 
 const prisma = new PrismaClient()
 
@@ -71,7 +72,6 @@ io.use(async (socket, next) => {
 
     let authUser: HandshakeUser | null = null
 
-    // 1) Gerçek Session tablosu
     const session = await prisma.session.findUnique({
       where: { token },
       include: { user: true },
@@ -85,14 +85,6 @@ io.use(async (socket, next) => {
         id: session.user.id,
         name: session.user.name,
         tenantId: session.user.tenantId,
-      }
-    }
-
-    // 2) Geçici uyumluluk: eski demo oturumlar — token = user id
-    if (!authUser) {
-      const user = await prisma.user.findUnique({ where: { id: token } })
-      if (user && user.status === 'active') {
-        authUser = { id: user.id, name: user.name, tenantId: user.tenantId }
       }
     }
 
@@ -136,7 +128,7 @@ io.on('connection', (socket) => {
   // Yazıyor göstergesi: client emit eder → karşı odaya yayınlanır
   socket.on('chat:typing', (data: { toUserId?: string } | undefined) => {
     const toUserId = data?.toUserId
-    if (!toUserId || typeof toUserId !== 'string') return
+    if (!toUserId || userTenant.get(toUserId) !== tenantId) return // yalnız kendi şirketi
     io.to(`user:${toUserId}`).emit('chat:typing', {
       fromUserId: userId,
       fromName: userName,
@@ -147,7 +139,7 @@ io.on('connection', (socket) => {
   // Görüldü bilgisi: okuyan → mesajın sahibine yayınlanır
   socket.on('chat:read', (data: { senderId?: string } | undefined) => {
     const senderId = data?.senderId
-    if (!senderId || typeof senderId !== 'string') return
+    if (!senderId || userTenant.get(senderId) !== tenantId) return // yalnız kendi şirketi
     io.to(`user:${senderId}`).emit('chat:read', { readerId: userId, senderId })
   })
 
@@ -220,7 +212,7 @@ async function handleInternalEmit(req: IncomingMessage, res: ServerResponse) {
   }
   try {
     const body = await readJsonBody(req)
-    if (body.secret !== INTERNAL_SECRET) {
+    if (!INTERNAL_SECRET || body.secret !== INTERNAL_SECRET) {
       respondJson(res, 401, { error: 'invalid secret' })
       return
     }

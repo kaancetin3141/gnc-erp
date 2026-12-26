@@ -14,7 +14,7 @@ import type { DocType } from './generate-doc'
 // paylaşım linki üretebilir, tüm fatura/teklif PDF'lerine erişebilirdi.
 // Yeni yaklaşım: (1) env override, (2) kurulum başına rastgele secret
 // db/.pdf-share-secret dosyasına yazılır ve oradan okunur.
-const LEGACY_SECRET = 'gnc-pdf-share-2026-secret' // eski linkler için geçiş dönemi
+// Eski sabit secret artık kabul edilmez (paylaşım linkleri zaten en çok 30 gün geçerli).
 
 function loadSecret(): string {
   const envSecret = process.env.PDF_SHARE_SECRET
@@ -32,8 +32,8 @@ function loadSecret(): string {
     fs.writeFileSync(file, generated, { encoding: 'utf8', mode: 0o600 })
     return generated
   } catch {
-    // Dosya sistemi yazılamadı — env yoksa legacy'ye düş (eski davranış)
-    return LEGACY_SECRET
+    // Dosya yazılamadı: linkler yalnız bu süreç yaşadıkça geçerli kalır
+    return crypto.randomBytes(32).toString('hex')
   }
 }
 
@@ -54,7 +54,7 @@ export function createShareToken(type: DocType, docId: string, days: number = DE
   return { token: `${exp}.${sig}`, exp }
 }
 
-/** Token doğrula — geçerliyse true (kurulum secret'ı + geçiş dönemi legacy secret'ı) */
+/** Token doğrula — geçerliyse true  */
 export function verifyShareToken(type: DocType, docId: string, token: string | null): boolean {
   if (!token) return false
   const dot = token.indexOf('.')
@@ -65,15 +65,9 @@ export function verifyShareToken(type: DocType, docId: string, token: string | n
   if (!Number.isFinite(exp) || exp <= 0) return false
   // Süre dolmuş mu?
   if (Date.now() > exp) return false
-  const payload = `${type}:${docId}:${exp}`
-  // Önce kurulum secret'ı, sonra geçiş dönemi legacy secret'ı denenir
-  for (const candidate of [SECRET, LEGACY_SECRET]) {
-    const expected = crypto.createHmac('sha256', candidate).update(payload).digest('base64url')
-    const a = Buffer.from(sig)
-    const b = Buffer.from(expected)
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true
-  }
-  return false
+  const a = Buffer.from(sig)
+  const b = Buffer.from(sign(`${type}:${docId}:${exp}`))
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
 /** Paylaşım URL yolu (origin'siz — client window.location.origin ile birleştirir) */

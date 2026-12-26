@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
 import { err } from '@/lib/api-utils'
 import { bearerToken, verifyToken, phoneSuffix, rawPhoneDigits, checkRateLimit } from '@/lib/member-auth'
 
@@ -39,12 +40,6 @@ interface IcsAppointment {
   date: Date
   endTime: Date | null
   status: string
-}
-
-function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')

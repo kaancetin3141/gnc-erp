@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createHash, randomBytes } from 'crypto'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
 import { ok } from '@/lib/api-utils'
 import { sendMail } from '@/lib/mailer'
 
@@ -38,11 +39,6 @@ function rlOk(key: string): boolean {
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
-}
-
-function clientIp(req: NextRequest): string {
-  const xff = req.headers.get('x-forwarded-for') || ''
-  return xff.split(',')[0].trim() || req.headers.get('x-real-ip') || 'unknown'
 }
 
 export async function POST(req: NextRequest) {

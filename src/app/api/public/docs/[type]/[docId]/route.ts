@@ -1,3 +1,4 @@
+import { clientIp } from '@/lib/client-ip'
 import { NextRequest, NextResponse } from 'next/server'
 import { renderDocPdf } from '@/lib/pdf/doc-loaders'
 import { verifyShareToken } from '@/lib/pdf/share-token'
@@ -35,10 +36,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ type: string; docId: string }> },
 ) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
-  if (!rateLimit(ip)) {
+  if (!rateLimit(clientIp(req))) {
     return NextResponse.json({ error: 'Çok fazla istek — bir dakika sonra tekrar deneyin' }, { status: 429 })
   }
 

@@ -25,7 +25,7 @@ function check(label, cond, extra = '') {
 }
 
 ;(async () => {
-  const admin = await login('admin', '314159')
+  const admin = await login('admin', process.env.PLATFORM_ADMIN_PASSWORD)
 
   // 1) Farklı tenant'tan bir müşteri bul (superadmin platform geneli görüyor)
   const r = await fetch(`${BASE}/api/customers`, { headers: { cookie: admin } })

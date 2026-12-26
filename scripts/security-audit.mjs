@@ -1168,7 +1168,7 @@ function summary() {
 
   // oturumlar
   const logins = [
-    ['superadmin', 'admin@gnccrm.app', '314159'],
+    ['superadmin', 'admin@gnccrm.app', process.env.PLATFORM_ADMIN_PASSWORD],
     ['t1admin', 'demo@anadolu.com', '1234'],
     ['t2admin', 'demo@egeticaret.com', '1234'],
     ['depo', 'depo@anadolumarket.com', '1234'],

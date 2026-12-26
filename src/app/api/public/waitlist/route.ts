@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
 import { ok, err } from '@/lib/api-utils'
 import {
   bearerToken, verifyToken, normalizePhoneDigits, checkRateLimit,
@@ -25,12 +26,6 @@ import {
 
 const SLOT_RE = /^([01]?\d|2[0-3]):[0-5]\d$/
 const PUBLIC_STATUSES = ['waiting', 'notified', 'booked']
-
-function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
-}
 
 /** YYYY-MM-DD → floating local Date (new Date(y,m,d) deseni —
  *  randevu tarihiyle aynı model, gün karşılaştırmaları duvar saatine göre). */

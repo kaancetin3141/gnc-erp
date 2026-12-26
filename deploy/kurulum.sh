@@ -511,7 +511,7 @@ if [ -n "$APP_OK" ]; then
   info "CRM çalışıyor (HTTP $CODE) — başlangıç verileri yükleniyor..."
   SEED1=$(curl -s -X POST "http://127.0.0.1:$APP_PORT/api/seed" | head -c 120 || true)
   info "temel veri: $SEED1"
-  SEED2=$(curl -s -X POST "http://127.0.0.1:$APP_PORT/api/seed-realistic" | head -c 120 || true)
+  SEED2=$(curl -s -X POST -H "x-cron-secret: $(grep -m1 '^CRON_SECRET=' "$APP_DIR/.env" | cut -d= -f2-)" "http://127.0.0.1:$APP_PORT/api/seed-realistic" | head -c 120 || true)
   info "gerçekçi veri: $SEED2"
 else
   warn "CRM 60 sn içinde yanıt vermedi. Logları görün: pm2 logs gnc-crm"

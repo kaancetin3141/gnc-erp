@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
 import { getRolePermissions } from '@/lib/rbac'
 import { getSectorAdminPermissions, resolveTenantSector } from '@/lib/tenant-sector'
 import {
@@ -7,20 +8,18 @@ import {
 } from '@/lib/auth'
 import { ok, err } from '@/lib/api-utils'
 import { ensurePlatformAdminOnLogin } from '@/lib/platform-admin'
+import { demoLoginEnabled, DEMO_PASSWORD, isDemoEmail } from '@/lib/demo-accounts'
 import bcrypt from 'bcryptjs'
 
 const SESSION_COOKIE = 'gnc_session'
+
+// Geçmişte depoda yazılı olan varsayılan şifreler: bunlarla giren kullanıcı uyarılır
+const PUBLIC_DEFAULT_PASSWORDS = [DEMO_PASSWORD, '314159']
 
 // ─── Basit brute-force koruması (memory, email+IP bazlı) ──────
 const loginAttempts = new Map<string, { count: number; resetAt: number }>()
 const MAX_ATTEMPTS = 10
 const WINDOW_MS = 15 * 60 * 1000
-
-function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
-}
 
 function checkRateLimit(key: string): boolean {
   const now = Date.now()
@@ -40,7 +39,7 @@ function clearRateLimit(key: string) {
 // GET — seed durumu kontrolü (login ekranı için; kullanıcı listesi SIZMAYIZ)
 export async function GET() {
   const userCount = await db.user.count({ where: { status: 'active' } })
-  return ok({ seeded: userCount > 0 })
+  return ok({ seeded: userCount > 0, demo: demoLoginEnabled() })
 }
 
 // POST — gerçek giriş: email + şifre (bcrypt)
@@ -70,8 +69,7 @@ export async function POST(req: NextRequest) {
     email = `${email}@gnccrm.app`
   }
 
-  // Program Admini (admin@gnccrm.app) hesabı garanti altındadır —
-  // DB sıfırlansa bile ilk giriş denemesinde 314159 şifresiyle yeniden oluşur
+  // Program Admini hesabı silinmişse PLATFORM_ADMIN_PASSWORD ile yeniden oluşur
   await ensurePlatformAdminOnLogin(email)
 
   if (!email || !password) {
@@ -83,6 +81,11 @@ export async function POST(req: NextRequest) {
   const rlKey = `${email}|${clientIp(req)}`
   if (!checkRateLimit(rlKey)) {
     return err('Çok fazla başarısız deneme. 15 dakika sonra tekrar deneyin.', 429)
+  }
+
+  // Demo hesaplarının şifresi herkese açık: demo kapalıyken bu şifreyle girilemez
+  if (!demoLoginEnabled() && password === DEMO_PASSWORD && isDemoEmail(email)) {
+    return err('Demo girişi bu sunucuda kapalı', 403)
   }
 
   const user = await db.user.findUnique({
@@ -132,7 +135,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({
     sessionId: token,
-    mustChangePassword: password === '1234', // varsayılan şifre kullanılıyorsa uyar
+    mustChangePassword: PUBLIC_DEFAULT_PASSWORDS.includes(password), // herkese açık varsayılan şifreyse uyar
     user: {
       id: user.id,
       tenantId: user.tenantId,
@@ -170,8 +173,7 @@ export async function DELETE(req: NextRequest) {
   const user = await getServerSessionFromRequest(req)
   const token =
     req.headers.get('x-gnc-session') ||
-    req.cookies.get(SESSION_COOKIE)?.value ||
-    new URL(req.url).searchParams.get('session')
+    req.cookies.get(SESSION_COOKIE)?.value
 
   if (token) await revokeSession(token)
   if (user) {

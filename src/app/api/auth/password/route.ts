@@ -18,8 +18,8 @@ export async function POST(req: NextRequest) {
   if (!currentPassword || !newPassword) {
     return err('Mevcut şifre ve yeni şifre gerekli', 400)
   }
-  if (newPassword.length < 4) {
-    return err('Yeni şifre en az 4 karakter olmalı', 400)
+  if (newPassword.length < 6) {
+    return err('Yeni şifre en az 6 karakter olmalı', 400)
   }
   if (newPassword === currentPassword) {
     return err('Yeni şifre mevcut şifreyle aynı olamaz', 400)

@@ -63,7 +63,7 @@ const ENDPOINTS = [
 ]
 
 ;(async () => {
-  const admin = await login('admin', '314159')
+  const admin = await login('admin', process.env.PLATFORM_ADMIN_PASSWORD)
   console.log('=== SUPERADMIN (admin) — platform geneli ===')
   const adminCounts = {}
   for (const [path, label] of ENDPOINTS) {

@@ -4,15 +4,13 @@ import { getRolePermissions } from '@/lib/rbac'
 // ============================================================
 // PROGRAM ADMİNİ (superadmin) — garanti hesap
 //
-// Giriş kimliği: "admin" (→ admin@gnccrm.app) — şifre: 314159
-// Sandbox/DB sıfırlamalarında hesap kaybolmasın diye auth POST
-// ve sunucu başlangıcında ensurePlatformAdmin() çağrılır:
-// hesap yoksa platform tenant'ı ile birlikte yeniden oluşturulur.
+// Giriş kimliği: "admin" (→ admin@gnccrm.app). Şifre kodda YAZMAZ:
+// hesap yoksa sunucunun PLATFORM_ADMIN_PASSWORD değişkeniyle oluşturulur,
+// değişken tanımlı değilse oluşturulmaz.
 // Hesap VARSA dokunulmaz (şifre değiştirilmişse korunur).
 // ============================================================
 
 export const PLATFORM_ADMIN_EMAIL = 'admin@gnccrm.app'
-export const PLATFORM_ADMIN_PASSWORD = '314159'
 const PLATFORM_TENANT_NAME = 'GNC Süperapp Platform'
 
 let ensuredAt = 0
@@ -21,6 +19,12 @@ const ENSURE_THROTTLE_MS = 30_000 // en fazla 30 sn'de bir kontrol
 export async function ensurePlatformAdmin(): Promise<void> {
   const existing = await db.user.findUnique({ where: { email: PLATFORM_ADMIN_EMAIL } })
   if (existing) return
+
+  const password = process.env.PLATFORM_ADMIN_PASSWORD
+  if (!password) {
+    console.warn('[platform-admin] hesap yok ve PLATFORM_ADMIN_PASSWORD tanımlı değil — oluşturulmadı')
+    return
+  }
 
   // Platform tenant'ı — Program Admini bu sanal şirkete bağlıdır
   let tenant = await db.tenant.findFirst({ where: { name: PLATFORM_TENANT_NAME } })
@@ -37,7 +41,7 @@ export async function ensurePlatformAdmin(): Promise<void> {
   }
 
   const { default: bcrypt } = await import('bcryptjs')
-  const passwordHash = await bcrypt.hash(PLATFORM_ADMIN_PASSWORD, 10)
+  const passwordHash = await bcrypt.hash(password, 10)
 
   await db.user.create({
     data: {

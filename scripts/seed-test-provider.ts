@@ -1,7 +1,7 @@
 // Sandbox reset sonrası kurtarma + test işletmesi:
 // - "adaw" tenant (randevü sektörü) + admin + Ahmet Kalın (usta)
 // - Şık Kuaför provider: 3 hizmet, 2 personel, hizmet bağlantıları
-// - Program Admini garanti (admin@gnccrm.app / 314159)
+// - Program Admini garanti (PLATFORM_ADMIN_PASSWORD tanımlıysa)
 import { db } from '../src/lib/db'
 import { getRolePermissions } from '../src/lib/rbac'
 import { getSectorAdminPermissions } from '../src/lib/tenant-sector'
@@ -9,7 +9,7 @@ import { ensurePlatformAdmin } from '../src/lib/platform-admin'
 
 async function main() {
   await ensurePlatformAdmin()
-  console.log('OK: Program Admini hazır (admin / 314159)')
+  console.log('OK: Program Admini denetlendi')
 
   const { default: bcrypt } = await import('bcryptjs')
   const hash = await bcrypt.hash('1234', 10)
