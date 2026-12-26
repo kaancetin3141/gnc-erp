@@ -2,17 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
-
-// ============================================================
-// Yardımcılar
-// ============================================================
-
-// Sipariş numarası üret: SIP-2025-001
-async function generateOrderNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.order.count({ where: { tenantId } })
-  return `SIP-${year}-${String(count + 1).padStart(3, '0')}`
-}
+import { nextOrderNumber } from '@/lib/doc-number'
 
 const ORDER_STATUSES = ['hazirlaniyor', 'onaylandi', 'uretimde', 'sevk_yapildi', 'teslim_edildi', 'iptal']
 
@@ -201,7 +191,7 @@ export async function POST(req: NextRequest) {
   const finalAmount = totalAmount !== undefined ? Number(totalAmount) : (quoteData?.total ?? 0)
   const finalCurrency = currency || quoteData?.currency || user!.tenant.defaultCurrency || 'TRY'
 
-  const number = await generateOrderNumber(customer.tenantId)
+  const number = await nextOrderNumber(customer.tenantId)
 
   const order = await db.order.create({
     data: {

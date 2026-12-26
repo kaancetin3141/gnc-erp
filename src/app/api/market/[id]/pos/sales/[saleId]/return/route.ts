@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requirePermission, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { withLock } from '@/lib/with-lock'
 
 // ============================================================
 // POST — satış iadesi
@@ -9,8 +10,17 @@ import { writeAuditLog } from '@/lib/auth'
 // - İade kalemlerini stoğa geri ekle
 // - MarketReturn kaydı oluştur
 // - Toplam iade tutarını hesapla
+// - Satışta kazanılan sadakat puanını iade oranında geri al
 // ============================================================
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; saleId: string }> }) {
+type Ctx = { params: Promise<{ id: string; saleId: string }> }
+
+export async function POST(req: NextRequest, ctx: Ctx) {
+  const body = await req.json()
+  // Aynı fişin iadeleri sırayla işlenir: çift tıklama iki kez iade etmesin
+  return withLock(`market-return:${(await ctx.params).saleId}`, () => createReturn(req, ctx, body))
+}
+
+async function createReturn(req: NextRequest, { params }: Ctx, body: unknown) {
   const user = await getSession(req)
   const permErr = requirePermission(user, 'market.pos')
   if (permErr) return permErr
@@ -24,7 +34,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return err('Satış bulunamadı', 404)
   }
 
-  const body = await req.json()
   const { reason, items } = body as {
     reason?: string
     items?: Array<{ saleItemId?: string; qty?: number }>
@@ -125,6 +134,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             reason: 'Satış İadesi',
             refType: 'market_return',
             refId: marketReturn.id,
+          },
+        })
+      }
+    }
+
+    // Kalan tutarın hak ettiği puana indir; harcanmış puan için hesap eksiye düşmez
+    const earned = await tx.loyaltyTransaction.findMany({ where: { saleId } })
+    if (earned.length > 0) {
+      const returnedBefore = existingReturns.reduce((s, r) => s + r.totalAmount, 0)
+      const deserved = Math.max(0, Math.floor((sale.total - returnedBefore - totalAmount + 0.005) / 100))
+      const account = await tx.loyaltyAccount.findUniqueOrThrow({ where: { id: earned[0].accountId } })
+      const points = Math.min(earned.reduce((s, t) => s + t.points, 0) - deserved, account.points)
+      if (points > 0) {
+        await tx.loyaltyAccount.update({ where: { id: account.id }, data: { points: { decrement: points } } })
+        await tx.loyaltyTransaction.create({
+          data: {
+            accountId: account.id, type: 'duzeltme', points: -points, saleId,
+            note: `${sale.number} nolu satış iadesi`, userId: user!.id,
           },
         })
       }

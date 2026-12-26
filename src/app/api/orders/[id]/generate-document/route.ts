@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
-import { shippedViaIrsaliye } from '@/lib/stock-utils'
+import { nextExportDocNumber, nextIrsaliyeNumber, nextPackingListNumber } from '@/lib/doc-number'
+import { createInvoice, type InvoiceLineDraft } from '@/lib/invoice-service'
+import { asStockError, StockError } from '@/lib/stock-utils'
 
 // ============================================================
 // OTOMATİK BELGE ÜRETİMİ — Belge Yönetimi sayfası için
@@ -34,51 +36,6 @@ const EXPORT_DOC_META: Record<string, { prefix: string; title: string }> = {
   sigorta: { prefix: 'SIG', title: 'Sigorta Poliçesi' },
 }
 
-// Fatura numarası üret: FAT-2025-001
-async function generateInvoiceNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.invoice.count({ where: { tenantId } })
-  return `FAT-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// İrsaliye numarası üret: IRS-2026-001
-async function generateIrsaliyeNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.irsaliye.count({ where: { tenantId } })
-  return `IRS-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// Çeki listesi numarası üret: CL-2026-001 (tenant + yıl bazlı)
-async function generatePackingListNo(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.invoice.count({
-    where: { tenantId, packingListNo: { not: null } },
-  })
-  return `CL-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// İhracat belgesi numarası üret: ATR-2026-001 (tür ön eki + yıl + tenant bazlı sıra)
-async function generateExportDocNumber(tenantId: string, prefix: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.exportDoc.count({
-    where: { tenantId, type: { in: EXPORT_DOC_TYPES.filter((t) => EXPORT_DOC_META[t].prefix === prefix) } },
-  })
-  return `${prefix}-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-interface OrderLineDraft {
-  productId: string | null
-  description: string
-  qty: number
-  unitPrice: number
-  taxRate: number
-  lineTotal: number
-  weightPerUnit: number | null
-  weightUnit: string | null
-  totalWeight: number | null
-  color: string | null
-}
-
 // Fiyat alanlarını sıfırla — çeki listesi isteyen depo rolüne
 // API yanıtında fiyat sızmasını engeller (UI zaten fiyat göstermez)
 function stripInvoicePrices<T extends {
@@ -96,7 +53,7 @@ function stripInvoicePrices<T extends {
 
 // Siparişin kalemlerini çıkar: önce bağlı teklif/proforma satırları,
 // yoksa üretim listesi kalemleri, o da yoksa tek satır sipariş özeti.
-async function buildOrderLines(orderId: string): Promise<OrderLineDraft[]> {
+async function buildOrderLines(orderId: string): Promise<InvoiceLineDraft[]> {
   const order = await db.order.findUnique({
     where: { id: orderId },
     include: {
@@ -194,7 +151,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     where: { id },
     include: {
       customer: true,
-      quote: true,
+      quote: { include: { invoice: true } },
       invoice: true,
       irsaliyeler: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
@@ -220,7 +177,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ? order.customer.country
       : 'DE' // demo varsayılan — Almanya ihracat
 
-    const number = await generateExportDocNumber(order.tenantId, meta.prefix)
+    const number = await nextExportDocNumber(order.tenantId, meta.prefix)
     const doc = await db.exportDoc.create({
       data: {
         // SUPERADMIN: belge siparişin tenantına ait olmalı (çapraz-tenant tutarlılığı)
@@ -256,81 +213,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // FATURA / ÇEKİ LİSTESİ
   // ----------------------------------------------------------
   if (type === 'invoice' || type === 'packing_list') {
-    let invoice = order.invoice
+    // Tekliften kesilmiş fatura siparişe bağlanmamış olabilir (eski kayıtlar)
+    const existingInvoice = order.invoice ?? order.quote?.invoice ?? null
+    let invoice = existingInvoice
 
     // Fatura yoksa otomatik oluştur
     if (!invoice) {
       const lines = await buildOrderLines(order.id)
       const subtotal = Math.round(lines.reduce((s, l) => s + l.lineTotal, 0) * 100) / 100
       const taxTotal = Math.round(lines.reduce((s, l) => s + l.lineTotal * (l.taxRate / 100), 0) * 100) / 100
-      const number = await generateInvoiceNumber(order.tenantId)
-
-      invoice = await db.invoice.create({
-        data: {
+      const created = await createInvoice(
+        {
           // SUPERADMIN: fatura siparişin tenantına ait olmalı (çapraz-tenant tutarlılığı)
           tenantId: order.tenantId,
           customerId: order.customerId,
           orderId: order.id,
-          number,
           status: 'odeme_bekliyor',
           subtotal,
           taxTotal,
           total: Math.round((subtotal + taxTotal) * 100) / 100,
           currency: order.currency,
           issueDate: new Date(),
-          lines: {
-            create: lines.map((l) => ({
-              productId: l.productId,
-              description: l.description,
-              qty: l.qty,
-              unitPrice: l.unitPrice,
-              taxRate: l.taxRate,
-              lineTotal: l.lineTotal,
-              weightPerUnit: l.weightPerUnit,
-              weightUnit: l.weightUnit,
-              totalWeight: l.totalWeight,
-              color: l.color,
-            })),
-          },
         },
-        include: { lines: true },
-      })
-
-      // Otomatik stok çıkışı (productId olan satırlar)
-      // ÇİFT DÜŞÜŞ KORUMASI (ERP-1): bu siparişin ürünleri zaten irsaliye ile
-      // sevk edilmişse stok irsaliyede DÜŞÜLMÜŞTÜR — faturada tekrar düşülmez.
-      const alreadyShipped = await shippedViaIrsaliye(order.quoteId, order.id)
-      for (const line of lines) {
-        if (line.productId && !alreadyShipped) {
-          // YETERSİZ STOK (ERP-4): sessiz atlama yok
-          const product = await db.product.findUnique({
-            where: { id: line.productId },
-            select: { stock: true, name: true, unit: true },
-          })
-          if (product && product.stock < line.qty) {
-            return err(
-              `Yetersiz stok: ${product.name} (mevcut ${product.stock} ${product.unit ?? 'adet'}, fatura kalemi ${line.qty})`,
-              400,
-            )
-          }
-          await db.$transaction([
-            db.stockMovement.create({
-              data: {
-                productId: line.productId,
-                quantity: line.qty,
-                type: 'cikis',
-                reason: `Otomatik fatura: ${number}`,
-                refType: 'invoice',
-                refId: invoice.id,
-              },
-            }),
-            db.product.update({
-              where: { id: line.productId },
-              data: { stock: { decrement: line.qty } },
-            }),
-          ])
-        }
-      }
+        lines,
+      ).catch(asStockError)
+      if (created instanceof StockError) return err(created.message, 400)
+      invoice = created
 
       await writeAuditLog({
         tenantId: user!.tenantId,
@@ -345,7 +253,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Çeki listesi istendiyse no + tarih ata (yoksa)
     if (type === 'packing_list') {
       if (!invoice.packingListNo) {
-        const packingNo = await generatePackingListNo(user!.tenantId)
+        const packingNo = await nextPackingListNumber(order.tenantId)
         invoice = await db.invoice.update({
           where: { id: invoice.id },
           data: { packingListNo: packingNo, packingListDate: new Date() },
@@ -371,7 +279,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const canSeePrices = perms.includes('erp.manage') || perms.includes('invoices.view')
     return ok({
       type,
-      created: !order.invoice,
+      created: !existingInvoice,
       document: canSeePrices ? invoice : stripInvoicePrices(invoice),
       documentType: 'invoice',
     })
@@ -412,10 +320,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const totalGross = totalNet + totalPackaging + palletWeight
 
-  const number = await generateIrsaliyeNumber(user!.tenantId)
+  const number = await nextIrsaliyeNumber(order.tenantId)
   const irsaliye = await db.irsaliye.create({
     data: {
-      tenantId: user!.tenantId,
+      tenantId: order.tenantId,
       customerId: order.customerId,
       orderId: order.id,
       number,

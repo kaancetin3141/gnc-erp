@@ -80,7 +80,8 @@ export function InvoiceDetailDialog({
   const changeStatus = async (newStatus: string) => {
     setChanging(true)
     try {
-      await apiPatch(`/api/invoices/${invoice.id}`, { status: newStatus })
+      const { cashWarning } = await apiPatch<{ cashWarning?: string }>(`/api/invoices/${invoice.id}`, { status: newStatus })
+      if (cashWarning) toast.warning(cashWarning)
       toast.success('Durum güncellendi')
       qc.invalidateQueries({ queryKey: ['invoice', invoice.id] })
       qc.invalidateQueries({ queryKey: ['invoices'] })
@@ -122,7 +123,8 @@ export function InvoiceDetailDialog({
   const handleQuickStatus = async (status: 'odendi' | 'odeme_bekliyor') => {
     setQuickBusy(status)
     try {
-      await apiPatch(`/api/invoices/${invoice.id}`, { status })
+      const { cashWarning } = await apiPatch<{ cashWarning?: string }>(`/api/invoices/${invoice.id}`, { status })
+      if (cashWarning) toast.warning(cashWarning)
       qc.invalidateQueries({ queryKey: ['invoice', invoice.id] })
       qc.invalidateQueries({ queryKey: ['invoices'] })
       toast.success(

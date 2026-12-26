@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { getFxToTry } from '@/lib/fx-server'
 
 // GET — kasa hareketleri (hesap/tip/tarih filtreli)
 export async function GET(req: NextRequest) {
@@ -35,14 +36,27 @@ export async function GET(req: NextRequest) {
       take: Math.min(limit, 500),
     }),
     db.cashTransaction.groupBy({
-      by: ['type'],
+      by: ['type', 'accountId'],
       where,
       _sum: { amount: true },
     }),
   ])
 
-  const income = totals.find((t) => t.type === 'gelir')?._sum.amount ?? 0
-  const outcome = totals.find((t) => t.type === 'gider')?._sum.amount ?? 0
+  // Özet TRY karşılığıdır: her hesabın tutarı kendi para biriminden çevrilir
+  const [{ rates }, accounts] = await Promise.all([
+    getFxToTry(),
+    db.cashAccount.findMany({
+      where: { id: { in: totals.map((t) => t.accountId) } },
+      select: { id: true, currency: true },
+    }),
+  ])
+  const rateOf = new Map(accounts.map((a) => [a.id, rates[a.currency] ?? 1]))
+  const sumOf = (kind: string) =>
+    totals
+      .filter((t) => t.type === kind)
+      .reduce((s, t) => s + (t._sum.amount ?? 0) * (rateOf.get(t.accountId) ?? 1), 0)
+  const income = sumOf('gelir')
+  const outcome = sumOf('gider')
 
   return ok({ items, summary: { income, outcome, net: income - outcome } })
 }

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { closeShift } from '@/lib/pos-shift'
 import { getSession, requirePermission, ok, err } from '@/lib/api-utils'
 
 async function checkShift(marketId: string, shiftId: string, tenantId: string) {
@@ -64,47 +65,5 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json()
   const { closingCash, notes } = body as { closingCash?: number; notes?: string }
 
-  // Beklenen nakit: açılış + nakit satışlar - nakit iadeler
-  const sales = await db.marketSale.findMany({
-    where: { posShiftId: shiftId, status: 'tamamlandi', type: 'satis' },
-    select: { cashAmount: true, cardAmount: true, total: true },
-  })
-
-  const returns = await db.marketReturn.findMany({
-    where: { sale: { posShiftId: shiftId } },
-    include: { sale: { select: { paymentMethod: true, cashAmount: true, total: true } } },
-  })
-
-  const salesCash = sales.reduce((s, x) => s + (x.cashAmount || 0), 0)
-  const returnsCash = returns.reduce((s, r) => {
-    if (r.sale.paymentMethod === 'card') return s
-    const ratio = r.sale.total ? r.totalAmount / r.sale.total : 0
-    return s + (r.sale.cashAmount || 0) * ratio
-  }, 0)
-
-  // Bu vardiyada kasaya giren veresiye nakit tahsilatları — çekmecede fiziken
-  // bulunan paradır, beklenen nakite eklenmezse kasiyer her seferinde fark çıkmış görünür.
-  const creditCollections = await db.creditEntry.aggregate({
-    where: { posShiftId: shiftId, type: 'odeme', method: 'nakit' },
-    _sum: { amount: true },
-  })
-  const collectedCash = creditCollections._sum.amount ?? 0
-
-  const expectedCash = shift.openingCash + salesCash - returnsCash + collectedCash
-  const actualClose = Number(closingCash ?? 0)
-  const difference = actualClose - expectedCash
-
-  const updated = await db.posShift.update({
-    where: { id: shiftId },
-    data: {
-      status: 'kapali',
-      closingCash: actualClose,
-      expectedCash,
-      difference,
-      closingTime: new Date(),
-      notes: notes?.trim() || shift.notes,
-    },
-  })
-
-  return ok(updated)
+  return ok(await closeShift(shift, closingCash, notes))
 }

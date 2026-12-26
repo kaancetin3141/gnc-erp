@@ -2,26 +2,8 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requirePermission, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
-
-// ============================================================
-// Yardımcılar
-// ============================================================
-
-// İrsaliye numarası üret: IRS-2026-001
-// Tenant bazında, yıl bazında sıra no
-// CRM: count+1 kullanılmaz — kayıt silinirse sayaç düşer ve AYNI numara
-// tekrar üretilirdi. Bunun yerine (quotes route'undaki max-bazlı desenle
-// aynı) mevcut en büyük sıra bulunur ve +1 verilir.
-async function generateIrsaliyeNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const last = await db.irsaliye.findFirst({
-    where: { tenantId, number: { startsWith: `IRS-${year}-` } },
-    orderBy: { number: 'desc' },
-    select: { number: true },
-  })
-  const lastSeq = last?.number ? parseInt(last.number.split('-')[2] ?? '0', 10) : 0
-  return `IRS-${year}-${String((isNaN(lastSeq) ? 0 : lastSeq) + 1).padStart(3, '0')}`
-}
+import { nextIrsaliyeNumber } from '@/lib/doc-number'
+import { shipIrsaliyeStock } from '@/lib/stock-utils'
 
 const IRS_STATUSES = ['taslak', 'hazir', 'sevk_edildi', 'teslim_edildi', 'iptal']
 
@@ -142,7 +124,7 @@ export async function POST(req: NextRequest) {
   }
 
   const finalStatus = status && IRS_STATUSES.includes(status) ? status : 'taslak'
-  const number = await generateIrsaliyeNumber(customer.tenantId)
+  const number = await nextIrsaliyeNumber(customer.tenantId)
   const palletWeightVal = palletWeight ?? 20
 
   // Ürünleri topla — packagingWeight için (Product.packagingWeight alanı yoksa 0)
@@ -212,6 +194,11 @@ export async function POST(req: NextRequest) {
       lines: { include: { product: { select: { id: true, name: true, sku: true } } } },
     },
   })
+
+  // Doğrudan sevk/teslim durumunda açılan irsaliye de stoktan düşer
+  if (finalStatus === 'sevk_edildi' || finalStatus === 'teslim_edildi') {
+    await db.$transaction((tx) => shipIrsaliyeStock(tx, irsaliye))
+  }
 
   await writeAuditLog({
     tenantId: user!.tenantId,

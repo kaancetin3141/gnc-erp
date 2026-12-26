@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { getFxToTry } from '@/lib/fx-server'
 
 // GET — kasa/banka hesapları + bakiyeleri
 export async function GET(req: NextRequest) {
@@ -32,7 +33,9 @@ export async function GET(req: NextRequest) {
     }
   })
 
-  const totalBalance = items.reduce((s, a) => s + a.balance, 0)
+  // Farklı para birimleri doğrudan toplanamaz: toplam TRY karşılığıdır
+  const { rates } = await getFxToTry()
+  const totalBalance = items.reduce((s, a) => s + a.balance * (rates[a.currency] ?? 1), 0)
   return ok({ items, totalBalance })
 }
 

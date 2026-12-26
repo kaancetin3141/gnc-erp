@@ -1,16 +1,23 @@
 // Server-only: randevu oluşturulurken müşteri kaydını telefonla eşleştir/oluştur
 import { db } from './db'
 import { normalizePhoneDigits } from './appointment-customer'
+import { withLock } from './with-lock'
 
-export async function upsertCustomerForAppointment(opts: {
+interface CustomerInput {
   providerId: string
   name: string
   phone: string
   email?: string | null
-}) {
+}
+
+export async function upsertCustomerForAppointment(opts: CustomerInput) {
   const digits = normalizePhoneDigits(opts.phone)
   if (!digits || digits.length < 7) return null
+  // Aynı numarayla eşzamanlı iki kayıt benzersizlik hatasına (500) düşmesin
+  return withLock(`appointment-customer:${opts.providerId}:${digits}`, () => upsert(opts, digits))
+}
 
+async function upsert(opts: CustomerInput, digits: string) {
   const existing = await db.appointmentCustomer.findUnique({
     where: { providerId_phoneDigits: { providerId: opts.providerId, phoneDigits: digits } },
   })
