@@ -38,8 +38,8 @@ export function PasswordChangeDialog({ open, onOpenChange, onSuccess }: Props) {
       toast.error('Tüm alanları doldurun')
       return
     }
-    if (newPassword.length < 4) {
-      toast.error('Yeni şifre en az 4 karakter olmalı')
+    if (newPassword.length < 6) {
+      toast.error('Yeni şifre en az 6 karakter olmalı')
       return
     }
     if (newPassword !== confirmPassword) {

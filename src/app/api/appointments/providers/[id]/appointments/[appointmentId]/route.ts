@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { writeIfSlotFree } from '@/lib/appointment-booking'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { timeOffCoversRange, timeOffLabel, findClosureConflict } from '@/lib/appointment-timeoff'
 import { getAppointmentContext, hasNoScope } from '@/lib/appointment-perms'
@@ -107,7 +108,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const startChanged = date !== undefined
   const serviceChanged = serviceId !== undefined
   const staffChanged = staffId !== undefined
-  if (startChanged || serviceChanged || staffChanged) {
+  // İptalden dönen randevunun saati bu arada dolmuş olabilir: aynı kontroller geçerli
+  const isActive = (s: string) => s === 'beklemede' || s === 'onaylandi'
+  const reactivated = !!status && isActive(status) && !isActive(existing.status) && existing.status !== 'tamamlandi'
+  let slot: Parameters<typeof writeIfSlotFree>[0] | null = null
+  if (startChanged || serviceChanged || staffChanged || reactivated) {
     const effStart = (updateData.date instanceof Date ? updateData.date : existing.date)
     const duration = service?.duration || 30
     const newEnd = new Date(effStart.getTime() + duration * 60 * 1000)
@@ -120,6 +125,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // NULL endTime kayıtları da yakalanır (R2): bitişi kendi hizmet süresinden
     // türetilir, sorguda elenmez.
     if (effStaffId && !force) {
+      slot = { providerId: id, staffId: effStaffId, start: effStart, end: newEnd, excludeId: appointmentId }
       const candidates = await db.appointment.findMany({
         where: {
           providerId: id,
@@ -182,7 +188,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     updateData.price = service ? service.price : 0
   }
 
-  const updated = await db.appointment.update({
+  const write = () => db.appointment.update({
     where: { id: appointmentId },
     data: updateData,
     include: {
@@ -190,6 +196,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       service: { select: { id: true, name: true, duration: true, price: true } },
     },
   })
+  const updated = slot ? await writeIfSlotFree(slot, write) : await write()
+  if (!updated) return err('Seçilen zaman dolu, lütfen başka saat deneyin', 409)
 
   // Üyelik entegrasyonu: randevu tamamlandığında müşterinin aktif paketinden 1 seans düş
   let packageUsed: { id: string; remaining: number; packageName: string } | null = null

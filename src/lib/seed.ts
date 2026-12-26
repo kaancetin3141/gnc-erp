@@ -228,7 +228,7 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   const programAdmin = await db.user.create({
     data: {
       tenantId: tenantPlatform.id,
-      // Program Admini giriş kimliği: admin (veya admin@gnccrm.app) — şifre: 314159
+      // Program Admini giriş kimliği: admin (veya admin@gnccrm.app) — şifre: PLATFORM_ADMIN_PASSWORD
       email: 'admin@gnccrm.app',
       name: 'Program Admini',
       role: 'superadmin',
@@ -2225,11 +2225,19 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
   // (bcrypt hash; kullanıcılar ilk girişten sonra Şifre Değiştir ile güncellemelidir)
   const { default: bcrypt } = await import('bcryptjs')
   const defaultHash = await bcrypt.hash('1234', 10)
-  await db.user.updateMany({ where: { passwordHash: null }, data: { passwordHash: defaultHash } })
+  await db.user.updateMany({
+    where: { passwordHash: null, role: { not: 'superadmin' } },
+    data: { passwordHash: defaultHash },
+  })
 
-  // Program Admini — varsayılan 1234 DEĞİL: ayrıcalıklı hesabın şifresi 314159
-  const adminHash = await bcrypt.hash('314159', 10)
-  await db.user.updateMany({ where: { email: 'admin@gnccrm.app' }, data: { passwordHash: adminHash } })
+  // Program Admini'nin şifresi yalnız ortam değişkeninden gelir; yoksa hesap girişe kapalı kalır
+  const adminPassword = process.env.PLATFORM_ADMIN_PASSWORD
+  if (adminPassword) {
+    await db.user.updateMany({
+      where: { email: 'admin@gnccrm.app' },
+      data: { passwordHash: await bcrypt.hash(adminPassword, 10) },
+    })
+  }
 
   const counts = {
     tenants: 6,

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requirePermission, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { shipIrsaliyeStock, unshipIrsaliyeStock } from '@/lib/stock-utils'
 
 const IRS_STATUSES = ['taslak', 'hazir', 'sevk_edildi', 'teslim_edildi', 'iptal']
 
@@ -170,72 +171,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
   }
 
-  // ==========================================================
-  // OTOMATİK STOK HAREKETİ (Faz 8 kalıntısı)
-  // · sevk_edildi → kalemlerdeki ürünler için OTOMATİK STOK ÇIKIŞI
-  //   (çift düşmeyi önlemek için: önceki durum sevk/teslim değilse)
-  // · sevk/teslim'den geri alınca veya iptal edilince → OTOMATİK STOK GİRİŞİ
-  // ==========================================================
-  let stockAdjustments = 0
+  // Mal depodan çıkınca (sevk veya doğrudan teslim) stok düşer, geri alınınca
+  // yalnızca bu irsaliyenin düştüğü miktar geri eklenir
   const prevStatus = existing.status
   const nextStatus = (updateData.status as string | undefined) ?? prevStatus
+  const isOut = (s: string) => s === 'sevk_edildi' || s === 'teslim_edildi'
 
-  const shippedToStorage = (prevStatus !== 'sevk_edildi' && prevStatus !== 'teslim_edildi') && nextStatus === 'sevk_edildi'
-  const revertedFromShipment = (prevStatus === 'sevk_edildi' || prevStatus === 'teslim_edildi') &&
-    (nextStatus === 'taslak' || nextStatus === 'hazir' || nextStatus === 'iptal')
-
-  if (shippedToStorage || revertedFromShipment) {
-    // Kalem listesi: güncellenen satırlar varsa onlar, yoksa mevcut satırlar
-    const effectiveLines = newLines.length > 0
-      ? newLines
-      : await db.irsaliyeLine.findMany({ where: { irsaliyeId: id } })
-
-    for (const l of effectiveLines) {
-      if (!l.productId) continue
-      const qty = Math.floor(Math.abs(l.qty ?? 0))
-      if (qty <= 0) continue
-      const product = await db.product.findUnique({
-        where: { id: l.productId },
-        select: { id: true, stock: true },
-      })
-      if (!product) continue
-
-      if (shippedToStorage) {
-        // Stokta olan kadarını düş (negatife düşmez — fatura akışıyla aynı davranış)
-        const decrement = Math.min(qty, product.stock)
-        if (decrement <= 0) continue
-        await db.$transaction([
-          db.stockMovement.create({
-            data: {
-              productId: l.productId,
-              quantity: decrement,
-              type: 'cikis',
-              reason: `İrsaliye sevkıyesi: ${existing.number}`,
-              refType: 'irsaliye',
-              refId: id,
-            },
-          }),
-          db.product.update({ where: { id: l.productId }, data: { stock: { decrement } } }),
-        ])
-        stockAdjustments++
-      } else {
-        // Geri alma: stoka iade
-        await db.$transaction([
-          db.stockMovement.create({
-            data: {
-              productId: l.productId,
-              quantity: qty,
-              type: 'giris',
-              reason: `İrsaliye geri alındı: ${existing.number}`,
-              refType: 'irsaliye',
-              refId: id,
-            },
-          }),
-          db.product.update({ where: { id: l.productId }, data: { stock: { increment: qty } } }),
-        ])
-        stockAdjustments++
-      }
-    }
+  let stockAdjustments = 0
+  if (isOut(prevStatus) !== isOut(nextStatus)) {
+    stockAdjustments = await db.$transaction((tx) =>
+      isOut(nextStatus) ? shipIrsaliyeStock(tx, updated) : unshipIrsaliyeStock(tx, updated),
+    )
   }
 
   // ==========================================================

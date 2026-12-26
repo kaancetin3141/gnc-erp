@@ -36,7 +36,7 @@ cd "$APP_DIR"
 echo "1/8) git pull...";        git pull --ff-only 2>/dev/null || git pull || echo "   (pull başarısız — mevcut kodla devam)"
 echo "2/8) npm install...";    npm install || { echo "   ! peer-deps çakışması — --legacy-peer-deps ile tekrar"; npm install --legacy-peer-deps; }
 echo "3/8) veritabanı...";     npx prisma db push
-# Program Admini geçişi (idempotent): admin@gnccrm.app / 314159 — hata güncellemeyi bloklamaz
+# Program Admini geçişi (idempotent, mevcut şifreye dokunmaz) — hata güncellemeyi bloklamaz
 if [ -f scripts/update-program-admin.cjs ]; then
   node scripts/update-program-admin.cjs || echo "   ! program admin geçişi atlandı (yukarıdaki hataya bak)"
 fi

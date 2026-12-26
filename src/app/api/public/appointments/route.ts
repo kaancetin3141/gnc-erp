@@ -14,6 +14,7 @@ import {
 } from '@/lib/appointment-timeoff'
 import { whatsappLink } from '@/lib/format'
 import { sendMail, buildAppointmentEmailHtml } from '@/lib/mailer'
+import { writeIfSlotFree } from '@/lib/appointment-booking'
 import { bearerToken, verifyToken } from '@/lib/member-auth'
 
 // ============================================================
@@ -208,11 +209,15 @@ export async function POST(req: NextRequest) {
       where: { serviceId },
       include: { staff: { select: { id: true, isActive: true } } },
     })
+    const linkedStaff = candidates.filter((c) => c.staff.isActive)
     // İzinli personel aday değildir (R1)
-    const activeStaffIds = candidates
-      .filter((c) => c.staff.isActive)
+    const activeStaffIds = linkedStaff
       .filter((c) => !findTimeOffConflict(staffTimeOffs, c.staff.id, startDate.getTime(), endDate.getTime()))
       .map((c) => c.staff.id)
+    if (linkedStaff.length > 0 && activeStaffIds.length === 0) {
+      // Personel var ama hepsi izinli: sahipsiz randevu açılmasın
+      return err('Seçilen zaman için müsait personel yok', 409)
+    }
     if (activeStaffIds.length === 0) {
       // Sanal personel modu — aşağıdaki işletme bazlı çakışma kontrolü devreye girer
       finalStaffId = null
@@ -329,7 +334,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Oluştur
-  const appointment = await db.appointment.create({
+  const create = () => db.appointment.create({
     data: {
       providerId: provider.id,
       staffId: finalStaffId,
@@ -350,6 +355,8 @@ export async function POST(req: NextRequest) {
       service: { select: { id: true, name: true, duration: true, price: true } },
     },
   })
+  const appointment = await writeIfSlotFree({ providerId: provider.id, staffId: finalStaffId, start: startDate, end: endDate }, create)
+  if (!appointment) return err('Seçilen zaman dolu, lütfen başka saat deneyin', 409)
 
   // WhatsApp confirmation link — provider'ın telefonuna müşteri randevuyu bildirir
   // Müşteri de kendi telefonundan açabilir (öne çıkan amaç: provider'a bildirim)

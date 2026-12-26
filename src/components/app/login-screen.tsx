@@ -14,37 +14,11 @@ import {
   DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, type TenantSector } from '@/lib/tenant-sector'
+import { DEMO_GROUPS, DEMO_PASSWORD } from '@/lib/demo-accounts'
 import type { SessionUser } from '@/types'
 
 // NOT: Program Admini (superadmin) demo listede YOK — e-posta/kullanıcı adı + şifre ile girilir.
 // Program Admini girişi: admin (veya admin@gnccrm.app) — şifre ayrıca verilmiştir.
-
-// Tek tıkla denenebilecek demo hesaplar (şifre: 1234) — tüm modüller
-const DEMO_GROUPS: { label: string; accounts: { email: string; name: string; role: string; badge: string }[] }[] = [
-  {
-    label: 'CRM / ERP (Ana)',
-    accounts: [
-      { email: 'demo@anadolu.com', name: 'Demir Yıldız', role: 'Yönetici (Admin)', badge: 'emerald' },
-      { email: 'ayse.kaya@anadolu.com', name: 'Ayşe Kaya', role: 'Satış Müdürü', badge: 'sky' },
-      { email: 'zeynep.arslan@outlook.com', name: 'Zeynep Arslan', role: 'Satış Temsilcisi', badge: 'amber' },
-    ],
-  },
-  {
-    label: 'Diğer Modüller',
-    accounts: [
-      { email: 'admin@sikkafe.com', name: 'Şık Kafe', role: 'Kafe Yöneticisi', badge: 'orange' },
-      { email: 'admin@anadolumarket.com', name: 'Anadolu Market', role: 'Market Yöneticisi', badge: 'lime' },
-      { email: 'admin@sikkuaför.com', name: 'Şık Kuaför', role: 'Kuaför Yöneticisi', badge: 'rose' },
-      { email: 'admin@parksitesi.com', name: 'Park Sitesi', role: 'Site Yöneticisi', badge: 'violet' },
-    ],
-  },
-  {
-    label: 'Berber / Kuaför Personeli (Usta)',
-    accounts: [
-      { email: 'ahmet@sikkuaför.com', name: 'Ahmet Usta', role: 'Usta Berber — kendi randevu/izin/hizmet', badge: 'teal' },
-    ],
-  },
-]
 
 const BADGE_STYLES: Record<string, string> = {
   emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
@@ -105,6 +79,7 @@ export function LoginScreen() {
   const [loading, setLoading] = useState(false)
   const [checkingSeed, setCheckingSeed] = useState(true)
   const [needsSeed, setNeedsSeed] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [demoLoading, setDemoLoading] = useState<string | null>(null)
   const [showDemoAccounts, setShowDemoAccounts] = useState(false)
@@ -204,21 +179,22 @@ export function LoginScreen() {
   // sonra "Uygulamaya Gir" ile oturum kurulur (kod fark edilmeden geçilmesin).
   const pendingSession = useRef<{ sessionId: string; user: SessionUser } | null>(null)
 
-  useEffect(() => {
-    checkSeed()
-  }, [])
-
   async function checkSeed() {
     try {
       const res = await fetch('/api/auth')
       const data = await res.json()
-      setNeedsSeed(!data?.seeded)
+      setDemoEnabled(!!data?.demo)
+      setNeedsSeed(!!data?.demo && !data?.seeded)
     } catch {
       // sessiz — login denemesi yine de yapılabilir
     } finally {
       setCheckingSeed(false)
     }
   }
+
+  useEffect(() => {
+    checkSeed()
+  }, [])
 
   async function handleSeed() {
     try {
@@ -264,7 +240,7 @@ export function LoginScreen() {
     try {
       setDemoLoading(demoEmail)
       setError(null)
-      await doLogin(demoEmail, '1234')
+      await doLogin(demoEmail, DEMO_PASSWORD)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Demo giriş başarısız')
       setDemoLoading(null)
@@ -340,7 +316,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+    <div className="min-h-screen flex flex-col-reverse justify-end lg:flex-row lg:justify-start bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
       {/* Sol marka paneli */}
       <div className="lg:w-1/2 lg:min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-8 lg:p-12 flex flex-col justify-between relative overflow-hidden">
         <div className="absolute inset-0 opacity-10" style={{
@@ -386,7 +362,7 @@ export function LoginScreen() {
         </div>
 
         <div className="relative z-10 text-xs text-slate-400 mt-8">
-          © 2025 GNC CRM · KOBİ segmenti için üretilmiştir · KVKK uyumlu
+          © {new Date().getFullYear()} GNC CRM · KOBİ segmenti için üretilmiştir · KVKK uyumlu
         </div>
       </div>
 
@@ -552,89 +528,90 @@ export function LoginScreen() {
                     )}
                   </Button>
 
-                  {/* Demo girişi — giriş yap butonunun altında */}
-                  <div className="relative py-1">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t border-slate-200 dark:border-slate-700" />
-                    </div>
-                    <div className="relative flex justify-center">
-                      <span className="bg-white dark:bg-slate-900 px-3 text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                        veya
-                      </span>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={loading || needsSeed || !!demoLoading}
-                    onClick={() => handleDemoLogin(DEMO_GROUPS[0].accounts[0].email)}
-                    className="w-full h-11 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 dark:border-emerald-500/30 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-400 text-emerald-700 dark:text-emerald-400"
-                  >
-                    {demoLoading === DEMO_GROUPS[0].accounts[0].email ? (
-                      <span className="flex items-center gap-2">
-                        <span className="w-4 h-4 border-2 border-emerald-300 border-t-emerald-600 rounded-full animate-spin" />
-                        Demo olarak giriliyor...
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        <Zap className="w-4 h-4" />
-                        Demo Girişi — Yönetici olarak gir
-                      </span>
-                    )}
-                  </Button>
-
-                  {/* Program Admini girişi kaldırıldı (talep) — superadmin
-                      hesabıyla e-posta + şifre ile giriş yapılabilir */}
-
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">
-                    <button
-                      type="button"
-                      onClick={() => setShowDemoAccounts((v) => !v)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 text-left"
-                      aria-expanded={showDemoAccounts}
-                    >
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">Demo hesapları</span>
-                        {' '}— şifre hepsinde <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono text-[10px]">1234</code>
-                      </span>
-                      <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showDemoAccounts ? 'rotate-180' : ''}`} />
-                    </button>
-                    {showDemoAccounts && (
-                      <div className="px-2 pb-2 space-y-2 max-h-72 overflow-y-auto custom-scroll">
-                        {DEMO_GROUPS.map((group) => (
-                          <div key={group.label}>
-                            <div className="px-2 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                              {group.label}
-                            </div>
-                            <div className="space-y-0.5">
-                              {group.accounts.map((acc) => (
-                                <button
-                                  key={acc.email}
-                                  type="button"
-                                  disabled={loading || needsSeed || !!demoLoading}
-                                  onClick={() => handleDemoLogin(acc.email)}
-                                  className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-white dark:hover:bg-slate-700/50 transition-colors disabled:opacity-50 text-left"
-                                >
-                                  <span className="flex items-center gap-2 min-w-0">
-                                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium ${BADGE_STYLES[acc.badge]}`}>
-                                      {acc.role}
-                                    </span>
-                                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{acc.name}</span>
-                                  </span>
-                                  {demoLoading === acc.email ? (
-                                    <span className="w-3.5 h-3.5 shrink-0 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin" />
-                                  ) : (
-                                    <Zap className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                                  )}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
+                  {demoEnabled && (
+                    <>
+                    {/* Demo girişi — giriş yap butonunun altında */}
+                    <div className="relative py-1">
+                      <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t border-slate-200 dark:border-slate-700" />
                       </div>
-                    )}
-                  </div>
+                      <div className="relative flex justify-center">
+                        <span className="bg-white dark:bg-slate-900 px-3 text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          veya
+                        </span>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loading || needsSeed || !!demoLoading}
+                      onClick={() => handleDemoLogin(DEMO_GROUPS[0].accounts[0].email)}
+                      className="w-full h-11 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 dark:border-emerald-500/30 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-400 text-emerald-700 dark:text-emerald-400"
+                    >
+                      {demoLoading === DEMO_GROUPS[0].accounts[0].email ? (
+                        <span className="flex items-center gap-2">
+                          <span className="w-4 h-4 border-2 border-emerald-300 border-t-emerald-600 rounded-full animate-spin" />
+                          Demo olarak giriliyor...
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <Zap className="w-4 h-4" />
+                          Demo Girişi — Yönetici olarak gir
+                        </span>
+                      )}
+                    </Button>
+
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">
+                      <button
+                        type="button"
+                        onClick={() => setShowDemoAccounts((v) => !v)}
+                        className="w-full flex items-center justify-between px-3 py-2.5 text-left"
+                        aria-expanded={showDemoAccounts}
+                      >
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-medium text-slate-600 dark:text-slate-300">Demo hesapları</span>
+                          {' '}— şifre hepsinde <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono text-[10px]">{DEMO_PASSWORD}</code>
+                        </span>
+                        <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showDemoAccounts ? 'rotate-180' : ''}`} />
+                      </button>
+                      {showDemoAccounts && (
+                        <div className="px-2 pb-2 space-y-2 max-h-72 overflow-y-auto custom-scroll">
+                          {DEMO_GROUPS.map((group) => (
+                            <div key={group.label}>
+                              <div className="px-2 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                                {group.label}
+                              </div>
+                              <div className="space-y-0.5">
+                                {group.accounts.map((acc) => (
+                                  <button
+                                    key={acc.email}
+                                    type="button"
+                                    disabled={loading || needsSeed || !!demoLoading}
+                                    onClick={() => handleDemoLogin(acc.email)}
+                                    className="w-full flex items-center justify-between gap-2 px-2 py-2 rounded-md hover:bg-white dark:hover:bg-slate-700/50 transition-colors disabled:opacity-50 text-left"
+                                  >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium ${BADGE_STYLES[acc.badge]}`}>
+                                        {acc.role}
+                                      </span>
+                                      <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{acc.name}</span>
+                                    </span>
+                                    {demoLoading === acc.email ? (
+                                      <span className="w-3.5 h-3.5 shrink-0 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin" />
+                                    ) : (
+                                      <Zap className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    </>
+                  )}
 
                   <div className="text-[11px] text-slate-400 dark:text-slate-500 text-center leading-relaxed">
                     Oturumunuz 30 gün boyunca güvenli şekilde saklanır.<br />

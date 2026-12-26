@@ -9823,3 +9823,21 @@ Stage Summary:
 - TODO'nun yüksek öncelikli "Socket.io realtime" maddesi tamamlandı: mesajlaşma (bozuk olan) + kafe sipariş akışı (yeni) — komi→barmen/mutfak→kasa ekranları tek socket üzerinden canlı senkron
 - Chat mesajlaşması prod'da uzun süredir sessizce polling'e düşüyordu; artık gerçek realtime
 - AÇIK KARARLAR: K-01 OOM önlemi (devam), O-02 localStorage temizliği (mevcut yeterli), PostgreSQL/SQLite deploy uyarısı (tur15'ten beri açık — kullanıcı kararı gerekli)
+
+---
+Task ID: fatura-stok-guvenlik
+Agent: Claude Code
+Task: Kullanıcı talebi — "hataları gider ve geliştirmeye başla" (denetim raporlarındaki gnc-erp hataları)
+
+Work Log:
+- Her hata önce testle doğrulandı, sonra düzeltildi. Testler tests/ altında, geçici SQLite üzerinde koşar: `bun test`
+- FATURA/STOK/KASA: fatura silinince stok geri gelir ve tahsilat kasadan düşer; stok bir satış için yalnız bir kez düşer (fatura veya irsaliye); belge numaraları kilit altında en büyük numara + 1; işlemler tek transaction (src/lib/invoice-service.ts, stock-utils.ts, doc-number.ts, with-lock.ts)
+- KASA: dövizli tahsilat aynı para birimindeki kasaya yazılır, yoksa uyarı döner; toplamlar TRY karşılığıdır
+- MARKET/SİTE/RANDEVU: iade kilitli ve sadakat puanını geri alır, vardiya kapanışı iadeyi doğru güne yazar, gecikme faizi kalan borçtan hesaplanır, aynı saate iki randevu alınamaz
+- GÜVENLİK: demo girişi yalnız GNC_DEMO_LOGIN=1 iken açık; Program Admini şifresi koddan kaldırıldı (PLATFORM_ADMIN_PASSWORD); /api/seed-realistic yetki ister; sohbet servisi kullanıcı id'sini token saymaz ve anahtarını env'den okur (CHAT_INTERNAL_SECRET); PDF linklerinde eski sabit anahtar geçersiz; istek sınırı uydurma IP başlığıyla aşılamaz; scripts/.cron-env takipten çıkarıldı
+- Next.js 16.1.3 → 16.5.3; tip hataları sıfırlandı; mobilde giriş formu üstte
+- QA: 30 test, tsc 0 hata, eslint 0 hata, production build başarılı; derlenen uygulamada giriş, kayıt, fatura kes/öde/sil akışı denendi
+
+Stage Summary:
+- Şema değişmedi. Birleştirme sonrası sunucuda gereken env: AUTOMATION_PASSWORD (cron-automation), CHAT_INTERNAL_SECRET (ERP + chat-service), isteğe bağlı GNC_DEMO_LOGIN ve PLATFORM_ADMIN_PASSWORD
+- AÇIK KARARLAR: canlı yönetici şifresinin ve CRON_SECRET'in değiştirilmesi, deponun gizli yapılması, git geçmişinin temizlenmesi

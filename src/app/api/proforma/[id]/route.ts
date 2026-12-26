@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { nextOrderNumber, nextQuoteNumber } from '@/lib/doc-number'
+import { createInvoice } from '@/lib/invoice-service'
 
 // ============================================================
 // Yardımcılar
@@ -48,20 +50,6 @@ function calcTotals(lines: LineInput[]) {
 }
 
 const PROFORMA_STATUSES = ['taslak', 'gonderildi', 'onaylandi', 'reddedildi', 'faturalandi']
-
-// Teklif numarası üret: TKL-2025-001 (proforma gönderilince teklife dönüşür)
-async function generateQuoteNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.quote.count({ where: { tenantId, isProforma: false } })
-  return `TKL-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// Sipariş numarası üret: SIP-2025-001
-async function generateOrderNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.order.count({ where: { tenantId } })
-  return `SIP-${year}-${String(count + 1).padStart(3, '0')}`
-}
 
 // ============================================================
 // GET — tekil proforma
@@ -134,7 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // isProforma=false olur ve yeni TKL- numarası alır.
     if (status === 'gonderildi' && existing.isProforma) {
       updateData.isProforma = false
-      updateData.number = await generateQuoteNumber(existing.tenantId)
+      updateData.number = await nextQuoteNumber(existing.tenantId, 'TKL')
     }
   }
   if (customerId) {
@@ -218,7 +206,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     !existing.order &&
     !updated.order
   ) {
-    const orderNumber = await generateOrderNumber(existing.tenantId)
+    const orderNumber = await nextOrderNumber(existing.tenantId)
     const order = await db.order.create({
       data: {
         // SUPERADMIN: sipariş proformanın tenantına ait olmalı (çapraz-tenant tutarlılığı)
@@ -256,13 +244,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     createdOrder = order
 
     // Otomatik fatura oluştur (proforma onayınınca faturaya geç)
-    const invoiceNumber = `FAT-${new Date().getFullYear()}-${String(await db.invoice.count({ where: { tenantId: existing.tenantId } }) + 1).padStart(3, '0')}`
-    const invoice = await db.invoice.create({
-      data: {
+    // Stok burada düşmez: ürün üretilecek olabilir, sipariş sevk edilince düşer
+    const invoice = await createInvoice(
+      {
         // SUPERADMIN: fatura proformanın tenantına ait olmalı (çapraz-tenant tutarlılığı)
         tenantId: existing.tenantId,
         customerId: updated.customerId,
-        number: invoiceNumber,
         status: 'odeme_bekliyor',
         subtotal: updated.subtotal,
         taxTotal: updated.taxTotal,
@@ -270,30 +257,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         currency: updated.currency,
         issueDate: new Date(),
         orderId: order.id,
-        // Proforma satırlarını fatura satırları olarak kopyala (ağırlık dahil — F4)
-        lines: {
-          create: existing.lines.map((l) => ({
-            productId: l.productId,
-            description: l.description,
-            qty: l.qty,
-            unitPrice: l.unitPrice,
-            taxRate: l.taxRate,
-            lineTotal: l.lineTotal,
-            weightPerUnit: l.weightPerUnit,
-            weightUnit: l.weightUnit,
-            totalWeight: l.totalWeight,
-            color: l.color,
-          })),
-        },
       },
-      include: { lines: true },
-    })
-
-    // Proforma'yı faturalandırıldı olarak işaretle ve invoiceId bağla
-    await db.quote.update({
-      where: { id: updated.id },
-      data: { status: 'faturalandi', invoiceId: invoice.id },
-    })
+      // Güncel satırlar: aynı istekte kalem değiştiyse eskileri kopyalanmasın
+      await db.quoteLine.findMany({ where: { quoteId: id } }),
+      { quoteId: id, deductStock: false },
+    )
 
     await writeAuditLog({
       tenantId: user!.tenantId,

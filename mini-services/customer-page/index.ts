@@ -401,6 +401,8 @@ Bun.serve({
         const auth = req.headers.get('authorization');
         const headers: Record<string, string> = { 'content-type': 'application/json' };
         if (auth) headers['authorization'] = auth;
+        const xff = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip');
+        if (xff) headers['x-forwarded-for'] = xff;
         const r = await upstream('/api/public/reviews', {
           method: 'POST',
           headers,

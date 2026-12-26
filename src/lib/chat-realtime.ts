@@ -3,10 +3,11 @@
 // kafe sipariş değiştiğinde mini-services/chat-service (socket.io, PORT 3005)
 // üzerindeki /internal/emit ucuna fire-and-forget bildirim gönderir.
 // Servis kapalıysa sessizce geçilir — polling (refetchInterval) yedek olarak çalışır.
+// CHAT_INTERNAL_SECRET iki serviste de aynı olmalı; tanımlı değilse bildirim gönderilmez
+// ve ekranlar polling ile güncellenir.
 // NOT: port 3003 Fruit Storm'a (oyun) tahsis edildi; chat-service 3005'te.
 
 export const CHAT_SERVICE_EMIT_URL = 'http://127.0.0.1:3005/internal/emit'
-export const CHAT_INTERNAL_SECRET = 'gnc-internal-chat-2026'
 
 export interface ChatRealtimePayload {
   event: 'message' | 'read' | 'cafe'
@@ -22,11 +23,13 @@ export interface ChatRealtimePayload {
 }
 
 export function notifyChatService(payload: ChatRealtimePayload): void {
+  const secret = process.env.CHAT_INTERNAL_SECRET
+  if (!secret) return
   try {
     fetch(CHAT_SERVICE_EMIT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret: CHAT_INTERNAL_SECRET, ...payload }),
+      body: JSON.stringify({ secret, ...payload }),
       signal: AbortSignal.timeout(2500),
       // Next.js fetch patch'i (Data Cache) bu fire-and-forget çağrıyı
       // önbelleğe almasın — yanıt asla cache'lenmez

@@ -2,6 +2,9 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { nextOrderNumber, nextQuoteNumber } from '@/lib/doc-number'
+import { createInvoice as issueInvoice } from '@/lib/invoice-service'
+import { asStockError, StockError } from '@/lib/stock-utils'
 
 // ============================================================
 // Yardımcılar
@@ -49,26 +52,6 @@ function calcTotals(lines: LineInput[]) {
 }
 
 const QUOTE_STATUSES = ['taslak', 'gonderildi', 'onaylandi', 'reddedildi', 'faturalandi']
-
-async function generateInvoiceNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.invoice.count({ where: { tenantId } })
-  return `FAT-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// Teklif numarası üret: TKL-2025-001 (proforma → teklif dönüşümünde kullanılır)
-async function generateQuoteNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.quote.count({ where: { tenantId, isProforma: false } })
-  return `TKL-${year}-${String(count + 1).padStart(3, '0')}`
-}
-
-// Sipariş numarası üret: SIP-2025-001
-async function generateOrderNumber(tenantId: string): Promise<string> {
-  const year = new Date().getFullYear()
-  const count = await db.order.count({ where: { tenantId } })
-  return `SIP-${year}-${String(count + 1).padStart(3, '0')}`
-}
 
 // ============================================================
 // GET — tekil teklif
@@ -139,7 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // isProforma=false olur ve yeni TKL- numarası alır.
     if (status === 'gonderildi' && existing.isProforma) {
       updateData.isProforma = false
-      updateData.number = await generateQuoteNumber(existing.tenantId)
+      updateData.number = await nextQuoteNumber(existing.tenantId, 'TKL')
     }
   }
   if (customerId) {
@@ -225,7 +208,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     !existing.order &&
     !updated.order
   ) {
-    const orderNumber = await generateOrderNumber(existing.tenantId)
+    const orderNumber = await nextOrderNumber(existing.tenantId)
     const order = await db.order.create({
       data: {
         // SUPERADMIN: sipariş teklifin tenantına ait olmalı (çapraz-tenant tutarlılığı)
@@ -269,17 +252,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (existing.invoiceId) {
       createdInvoice = await db.invoice.findUnique({ where: { id: existing.invoiceId } })
     } else {
-      const number = await generateInvoiceNumber(existing.tenantId)
       // Teklif satırlarını da çek (ağırlık dahil)
       const quoteLines = await db.quoteLine.findMany({ where: { quoteId: id } })
-      const invoice = await db.invoice.create({
-        data: {
+      const invoice = await issueInvoice(
+        {
           // SUPERADMIN: fatura teklifin tenantına ait olmalı (çapraz-tenant tutarlılığı)
           tenantId: existing.tenantId,
           customerId: updated.customerId,
-          // NOT: teklif↔fatura bağı şemada Quote.invoiceId üzerinden kurulur
-          // (Invoice üzerinde quoteId alanı yoktur); bağ aşağıda update ile atılır.
-          number,
           status: 'odeme_bekliyor',
           subtotal: updated.subtotal,
           taxTotal: updated.taxTotal,
@@ -287,24 +266,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           currency: updated.currency,
           issueDate: new Date(),
           dueDate: null,
-          lines: {
-            create: quoteLines.map((l) => ({
-              productId: l.productId,
-              description: l.description,
-              qty: l.qty,
-              unitPrice: l.unitPrice,
-              taxRate: l.taxRate,
-              lineTotal: l.lineTotal,
-              weightPerUnit: l.weightPerUnit,
-              weightUnit: l.weightUnit,
-              totalWeight: l.totalWeight,
-              color: l.color,
-            })),
-          },
         },
-      })
-      // Teklifin invoiceId'sini bağla — aynı tekliften tekrar fatura üretilemesin
-      await db.quote.update({ where: { id }, data: { invoiceId: invoice.id } })
+        quoteLines,
+        { quoteId: id },
+      ).catch(asStockError)
+      if (invoice instanceof StockError) {
+        // Fatura kesilemedi: teklif 'faturalandi' görünmesin
+        await db.quote.update({ where: { id }, data: { status: existing.status } })
+        return err(invoice.message, 400)
+      }
       await writeAuditLog({
         tenantId: user!.tenantId,
         actorId: user!.id,

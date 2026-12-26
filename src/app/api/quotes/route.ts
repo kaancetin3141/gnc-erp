@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { nextQuoteNumber } from '@/lib/doc-number'
 
 // ============================================================
 // Yardımcılar
@@ -45,34 +46,6 @@ function calcTotals(lines: LineInput[]) {
     taxTotal: Math.round(taxTotal * 100) / 100,
     total: Math.round((subtotal + taxTotal) * 100) / 100,
   }
-}
-
-// Proforma numarası üret: PRO-2025-001
-async function generateProformaNumber(tenantId: string): Promise<string> {
-  // CRM-1: count+1 kullanılmaz — proforma teklife dönüştüğünde isProforma=false
-  // olur, sayaç düşer ve AYNI numara ikinci kez üretilirdi. Bunun yerine mevcut
-  // en büyük sıra bulunur ve +1 verilir.
-  const year = new Date().getFullYear()
-  const last = await db.quote.findFirst({
-    where: { tenantId, isProforma: true, number: { startsWith: `PRO-${year}-` } },
-    orderBy: { number: 'desc' },
-    select: { number: true },
-  })
-  const lastSeq = last?.number ? parseInt(last.number.split('-')[2] ?? '0', 10) : 0
-  return `PRO-${year}-${String((isNaN(lastSeq) ? 0 : lastSeq) + 1).padStart(3, '0')}`
-}
-
-// Teklif numarası üret: TKL-2025-001
-async function generateQuoteNumber(tenantId: string): Promise<string> {
-  // CRM-2: max-bazlı sıra — silinen kayıtlar numara tekrarına yol açmaz
-  const year = new Date().getFullYear()
-  const last = await db.quote.findFirst({
-    where: { tenantId, isProforma: false, number: { startsWith: `TKL-${year}-` } },
-    orderBy: { number: 'desc' },
-    select: { number: true },
-  })
-  const lastSeq = last?.number ? parseInt(last.number.split('-')[2] ?? '0', 10) : 0
-  return `TKL-${year}-${String((isNaN(lastSeq) ? 0 : lastSeq) + 1).padStart(3, '0')}`
 }
 
 // ============================================================
@@ -168,7 +141,7 @@ export async function POST(req: NextRequest) {
 
   // VARSAYILAN: her yeni kayıt PROFORMA olarak oluşur.
   // Gönderildikten sonra (status=gonderildi) otomatik olarak TEKLİFE dönüşür.
-  const number = await generateProformaNumber(customer.tenantId)
+  const number = await nextQuoteNumber(customer.tenantId, 'PRO')
 
   // Data hazırla — ağırlık alanları dahil (F4)
   const lineData = lines.map((l) => {

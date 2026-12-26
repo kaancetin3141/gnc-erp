@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
+import { nextEmployeeCode } from '@/lib/doc-number'
 import { getAppointmentContext } from '@/lib/appointment-perms'
 import { getRolePermissions } from '@/lib/rbac'
 import type { PermissionKey } from '@/types'
@@ -80,8 +81,6 @@ export async function POST(
   const dup = await db.user.findUnique({ where: { email }, select: { id: true } })
   if (dup) return err('Bu e-posta zaten kayıtlı', 409)
 
-  const userCount = await db.user.count({ where: { tenantId: provider.tenantId } })
-
   const created = await db.user.create({
     data: {
       tenantId: provider.tenantId,
@@ -93,7 +92,7 @@ export async function POST(
       title: staff.title,
       phone: staff.phone || null,
       status: 'active',
-      employeeCode: `P-${String(userCount + 1).padStart(4, '0')}`,
+      employeeCode: await nextEmployeeCode(provider.tenantId),
     },
     select: { id: true, email: true, name: true, role: true },
   })
@@ -152,12 +151,11 @@ export async function PATCH(
     }
 
     // Rol sadece usta/çırak değilse usta/çırak'a çevir (randevu öz-yönetimi için)
-    let role = target.role
-    let perms = JSON.parse(target.permissions || '[]') as PermissionKey[]
-    if (role !== 'usta' && role !== 'cirak') {
-      role = parseRole(body.role) ?? 'usta'
-      perms = getRolePermissions(role)
-    }
+    const current = parseRole(target.role)
+    const role = current ?? parseRole(body.role) ?? 'usta'
+    const perms = current
+      ? (JSON.parse(target.permissions || '[]') as PermissionKey[])
+      : getRolePermissions(role)
     // Randevu öz-yönetim yetkilerini garanti et
     if (!perms.includes('appointments.view')) perms.push('appointments.view')
     if (!perms.includes('appointments.self')) perms.push('appointments.self')

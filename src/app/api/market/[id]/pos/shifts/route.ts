@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { closeShift } from '@/lib/pos-shift'
+import { nextNumber } from '@/lib/doc-number'
 import { getSession, requirePermission, ok, err } from '@/lib/api-utils'
 
 // ============================================================
@@ -59,8 +61,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // Vardiya numarası: V-001, V-002...
-  const count = await db.posShift.count({ where: { marketId: id } })
-  const number = `V-${String(count + 1).padStart(3, '0')}`
+  const existingNumbers = await db.posShift.findMany({ where: { marketId: id }, select: { number: true } })
+  const number = nextNumber(existingNumbers.map((r) => r.number), 'V-')
 
   const shift = await db.posShift.create({
     data: {
@@ -102,51 +104,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
     if (!openShift) return err('Açık vardiya yok', 404)
 
-    // Bu vardiyadaki tüm satışlardan beklenen nakit hesapla
-    const sales = await db.marketSale.findMany({
-      where: { posShiftId: openShift.id, status: 'tamamlandi', type: 'satis' },
-      select: { cashAmount: true, cardAmount: true, total: true },
-    })
-
-    // İade edilen nakitleri de düş
-    const returns = await db.marketReturn.findMany({
-      where: { sale: { posShiftId: openShift.id } },
-      include: { sale: { select: { paymentMethod: true, cashAmount: true, cardAmount: true, total: true } } },
-    })
-
-    const salesCash = sales.reduce((s, x) => s + (x.cashAmount || 0), 0)
-    const returnsCash = returns.reduce((s, r) => {
-      // İade ödeme yöntemine göre nakit veya kart
-      if (r.sale.paymentMethod === 'card') return s + 0
-      return s + (r.sale.cashAmount || 0) * (r.totalAmount / (r.sale.total || 1))
-    }, 0)
-
-    // Bu vardiyada kasaya giren veresiye nakit tahsilatları — tekil kapatma route'u
-    // ([shiftId]/route.ts) ile AYNI formül kullanılır: bu para fiziken çekmecededir,
-    // beklenen nakite eklenmezse bulk kapatma sahte nakit farkı üretirdi.
-    const creditCollections = await db.creditEntry.aggregate({
-      where: { posShiftId: openShift.id, type: 'odeme', method: 'nakit' },
-      _sum: { amount: true },
-    })
-    const collectedCash = creditCollections._sum.amount ?? 0
-
-    const expectedCash = openShift.openingCash + salesCash - returnsCash + collectedCash
-    const actualClose = Number(closingCash ?? 0)
-    const difference = actualClose - expectedCash
-
-    const updated = await db.posShift.update({
-      where: { id: openShift.id },
-      data: {
-        status: 'kapali',
-        closingCash: actualClose,
-        expectedCash,
-        difference,
-        closingTime: new Date(),
-        notes: notes?.trim() || openShift.notes,
-      },
-    })
-
-    return ok(updated)
+    return ok(await closeShift(openShift, closingCash, notes))
   }
 
   return err('Geçersiz işlem', 400)

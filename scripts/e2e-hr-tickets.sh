@@ -14,7 +14,7 @@ rm -f "$JAR"
 
 # ─── 1. Superadmin login (Program Admini) ───
 R=$(curl -s -c "$JAR" -X POST "$BASE/api/auth" -H 'Content-Type: application/json' \
-  -d '{"email":"admin@gnccrm.app","password":"314159"}')
+  -d "{\"email\":\"admin@gnccrm.app\",\"password\":\"${PLATFORM_ADMIN_PASSWORD:?tanımlayın}\"}")
 check "superadmin-login" '"user"' "$R"
 
 # ─── 2. İK: boş liste + demo yükle ───

@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
-import { shippedViaIrsaliye } from '@/lib/stock-utils'
+import { createInvoice } from '@/lib/invoice-service'
+import { asStockError, StockError } from '@/lib/stock-utils'
 
 // ============================================================
 // Yardımcılar
@@ -46,20 +47,6 @@ function calcTotals(lines: LineInput[]) {
     taxTotal: Math.round(taxTotal * 100) / 100,
     total: Math.round((subtotal + taxTotal) * 100) / 100,
   }
-}
-
-// Fatura numarası üret: FAT-2025-001
-async function generateInvoiceNumber(tenantId: string): Promise<string> {
-  // CRM-2: max-bazlı sıra — silinen faturalar numara tekrarına yol açmaz;
-  // yıl geçişinde yeni yılın sıfırdan başlaması da doğru olur.
-  const year = new Date().getFullYear()
-  const last = await db.invoice.findFirst({
-    where: { tenantId, number: { startsWith: `FAT-${year}-` } },
-    orderBy: { number: 'desc' },
-    select: { number: true },
-  })
-  const lastSeq = last?.number ? parseInt(last.number.split('-')[2] ?? '0', 10) : 0
-  return `FAT-${year}-${String((isNaN(lastSeq) ? 0 : lastSeq) + 1).padStart(3, '0')}`
 }
 
 // ============================================================
@@ -150,34 +137,12 @@ export async function POST(req: NextRequest) {
       return err('Bu teklif zaten faturalandırılmış', 400)
     }
 
-    // ÇİFT DÜŞÜŞ KORUMASI (ERP-1) + STOK DOĞRULAMA (ERP-4):
-    // Bu teklifin ürünleri zaten irsaliye ile sevk edilmişse stok irsaliyede
-    // DÜŞÜLMÜŞTÜR — faturada tekrar düşülmez. Sevk edilmediyse yetersiz stok
-    // kontrolü FATURA OLUŞTURULMADAN yapılır (yarım işlem oluşmasın).
-    const alreadyShipped = await shippedViaIrsaliye(fromQuoteId)
-    if (!alreadyShipped) {
-      for (const line of quote.lines) {
-        if (!line.productId) continue
-        const product = await db.product.findUnique({
-          where: { id: line.productId },
-          select: { stock: true, name: true, unit: true },
-        })
-        if (product && product.stock < line.qty) {
-          return err(
-            `Yetersiz stok: ${product.name} (mevcut ${product.stock} ${product.unit ?? 'adet'}, fatura kalemi ${line.qty})`,
-            400,
-          )
-        }
-      }
-    }
-
-    const number = await generateInvoiceNumber(quote.tenantId)
-    const invoice = await db.invoice.create({
-      data: {
+    // Stok daha önce irsaliyeyle düşmüşse createInvoice tekrar düşmez (ERP-1)
+    const invoice = await createInvoice(
+      {
         // SUPERADMIN çapraz-tenant yazımında fatura, teklifin tenantına ait olmalı
         tenantId: quote.tenantId,
         customerId: quote.customerId,
-        number,
         status: 'odeme_bekliyor',
         subtotal: quote.subtotal,
         taxTotal: quote.taxTotal,
@@ -185,53 +150,11 @@ export async function POST(req: NextRequest) {
         currency: quote.currency,
         issueDate: new Date(),
         dueDate: dueDate ? new Date(dueDate) : null,
-        // Teklif satırlarını fatura satırları olarak kopyala (ağırlık dahil — F4)
-        lines: {
-          create: quote.lines.map((l) => ({
-            productId: l.productId,
-            description: l.description,
-            qty: l.qty,
-            unitPrice: l.unitPrice,
-            taxRate: l.taxRate,
-            lineTotal: l.lineTotal,
-            weightPerUnit: l.weightPerUnit,
-            weightUnit: l.weightUnit,
-            totalWeight: l.totalWeight,
-            color: l.color,
-          })),
-        },
       },
-      include: { customer: { select: { id: true, name: true } }, lines: true },
-    })
-
-    // Teklif durumunu 'faturalandi' yap ve invoiceId bağla
-    await db.quote.update({
-      where: { id: fromQuoteId },
-      data: { status: 'faturalandi', invoiceId: invoice.id },
-    })
-
-    // Otomatik stok çıkışı (doğrulama yukarıda yapıldı): productId olan
-    // teklif satırları için — irsaliyede düşülmüşse atlanır (ERP-1)
-    for (const line of quote.lines) {
-      if (line.productId && !alreadyShipped) {
-        await db.$transaction([
-          db.stockMovement.create({
-            data: {
-              productId: line.productId,
-              quantity: line.qty,
-              type: 'cikis',
-              reason: `Fatura (tekliften): ${number}`,
-              refType: 'invoice',
-              refId: invoice.id,
-            },
-          }),
-          db.product.update({
-            where: { id: line.productId },
-            data: { stock: { decrement: line.qty } },
-          }),
-        ])
-      }
-    }
+      quote.lines,
+      { quoteId: quote.id },
+    ).catch(asStockError)
+    if (invoice instanceof StockError) return err(invoice.message, 400)
 
     await writeAuditLog({
       tenantId: user!.tenantId,
@@ -256,7 +179,6 @@ export async function POST(req: NextRequest) {
   if (customer.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Erişim reddedildi', 403)
 
   const totals = calcTotals(lines)
-  const number = await generateInvoiceNumber(customer.tenantId)
 
   // Satır hesaplamaları (lineTotal + ağırlık dahil — F4)
   const linesWithTotals = lines.map((l) => {
@@ -286,28 +208,11 @@ export async function POST(req: NextRequest) {
     }
   })
 
-  // YETERSİZ STOK (ERP-4): doğrulama FATURA OLUŞTURULMADAN yapılır —
-  // yarım işlem (fatura var, stok kaydı yok) oluşmasın.
-  for (const line of linesWithTotals) {
-    if (!line.productId) continue
-    const product = await db.product.findUnique({
-      where: { id: line.productId },
-      select: { stock: true, name: true, unit: true },
-    })
-    if (product && product.stock < line.qty) {
-      return err(
-        `Yetersiz stok: ${product.name} (mevcut ${product.stock} ${product.unit ?? 'adet'}, fatura kalemi ${line.qty})`,
-        400,
-      )
-    }
-  }
-
-  const invoice = await db.invoice.create({
-    data: {
+  const invoice = await createInvoice(
+    {
       // SUPERADMIN çapraz-tenant yazımında fatura, müşterinin tenantına ait olmalı
       tenantId: customer.tenantId,
       customerId,
-      number,
       status: 'odeme_bekliyor',
       subtotal: totals.subtotal,
       taxTotal: totals.taxTotal,
@@ -315,43 +220,10 @@ export async function POST(req: NextRequest) {
       currency: currency || user!.tenant.defaultCurrency || 'TRY',
       issueDate: issueDate ? new Date(issueDate) : new Date(),
       dueDate: dueDate ? new Date(dueDate) : null,
-      lines: { create: linesWithTotals.map((l) => ({
-        productId: l.productId,
-        description: l.description,
-        qty: l.qty,
-        unitPrice: l.unitPrice,
-        taxRate: l.taxRate,
-        lineTotal: l.lineTotal,
-        weightPerUnit: l.weightPerUnit,
-        weightUnit: l.weightUnit,
-        totalWeight: l.totalWeight,
-        color: l.color,
-      })) },
     },
-    include: { customer: { select: { id: true, name: true } }, lines: true },
-  })
-
-  // Otomatik stok çıkışı (doğrulama yukarıda yapıldı)
-  for (const line of linesWithTotals) {
-    if (line.productId) {
-      await db.$transaction([
-        db.stockMovement.create({
-          data: {
-            productId: line.productId,
-            quantity: line.qty,
-            type: 'cikis',
-            reason: `Fatura: ${number}`,
-            refType: 'invoice',
-            refId: invoice.id,
-          },
-        }),
-        db.product.update({
-          where: { id: line.productId },
-          data: { stock: { decrement: line.qty } },
-        }),
-      ])
-    }
-  }
+    linesWithTotals,
+  ).catch(asStockError)
+  if (invoice instanceof StockError) return err(invoice.message, 400)
 
   await writeAuditLog({
     tenantId: user!.tenantId,

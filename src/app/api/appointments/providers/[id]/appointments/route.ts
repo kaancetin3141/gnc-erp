@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { writeIfSlotFree } from '@/lib/appointment-booking'
 import { getSession, requireAuth, ok, err, safeJsonParse } from '@/lib/api-utils'
 import { upsertCustomerForAppointment } from '@/lib/appointment-customer-server'
 import { timeOffCoversRange, timeOffLabel, findClosureConflict } from '@/lib/appointment-timeoff'
@@ -189,7 +190,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return err(`İşletme bu saatte kapalı (${timeOffLabel(closureHit)}) — tatil kaydını kaldırın veya başka bir tarih seçin`, 409)
   }
 
-  const appointment = await db.appointment.create({
+  const create = () => db.appointment.create({
     data: {
       providerId: id,
       customerId: registryCustomer?.id ?? null,
@@ -211,6 +212,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       service: { select: { id: true, name: true, duration: true, price: true } },
     },
   })
+  const appointment = staffId && !force ? await writeIfSlotFree({ providerId: id, staffId, start: startTime, end: endTime }, create) : await create()
+  if (!appointment) return err('Seçilen zaman dolu, lütfen başka saat deneyin', 409)
 
   return ok(appointment)
 }

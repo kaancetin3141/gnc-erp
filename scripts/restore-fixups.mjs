@@ -12,7 +12,7 @@ console.log('Randevu temizlendi:', a, '->', d.query('SELECT COUNT(*) as c FROM A
 console.log('AppointmentCustomer temizlendi:', ac, '->', d.query('SELECT COUNT(*) as c FROM AppointmentCustomer').get().c);
 
 // 2) admin@gnccrm.app kullanıcısı (4-12 Ara aralığında oluşturulmuştu, yedekte yok) — aynı parola ile yeniden
-const hash = bcrypt.hashSync('314159', 10);
+const hash = bcrypt.hashSync(process.env.PLATFORM_ADMIN_PASSWORD, 10);
 const exists = d.query(`SELECT id, email FROM "User" WHERE email = 'admin@gnccrm.app'`).get();
 if (exists) {
   d.run(`UPDATE "User" SET passwordHash = ?, role = 'superadmin' WHERE email = 'admin@gnccrm.app'`, [hash]);
@@ -25,7 +25,7 @@ if (exists) {
      VALUES (?, ?, ?, ?, 'superadmin', ?, datetime('now'), datetime('now'))`,
     [crypto.randomUUID(), 'admin@gnccrm.app', 'Program Admini', hash, pa ? pa.tenantId : null]
   );
-  console.log('admin@gnccrm.app: OLUSTURULDU (superadmin, parola: 314159)');
+  console.log('admin@gnccrm.app: OLUSTURULDU (superadmin)');
 }
 console.log('Toplam kullanici:', d.query('SELECT COUNT(*) as c FROM "User"').get().c);
 

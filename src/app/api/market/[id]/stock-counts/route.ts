@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { nextNumber } from '@/lib/doc-number'
 import { getSession, requirePermission, ok, err } from '@/lib/api-utils'
 
 // ============================================================
@@ -48,8 +49,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   })
 
   // Sayım numarası
-  const cnt = await db.stockCount.count({ where: { marketId: id } })
-  const number = `SAY-${String(cnt + 1).padStart(3, '0')}`
+  const existingNumbers = await db.stockCount.findMany({ where: { marketId: id }, select: { number: true } })
+  const number = nextNumber(existingNumbers.map((r) => r.number), 'SAY-')
 
   const stockCount = await db.stockCount.create({
     data: {

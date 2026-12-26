@@ -4,7 +4,8 @@
  *
  * Yapılanlar:
  *   1) superadmin hesabının e-postası  program.admin@gnccrm.app  →  admin@gnccrm.app
- *   2) şifresi bcrypt('314159') olarak ayarlanır (eski 1234 geçersiz olur)
+ *   2) hesap yoksa PLATFORM_ADMIN_PASSWORD şifresiyle oluşturulur; mevcut
+ *      hesabın şifresine ASLA dokunulmaz
  *   3) rol superadmin + status active garanti edilir
  *
  * Kullanım (uygulama kökünden):
@@ -36,35 +37,27 @@ const bcrypt = require('bcryptjs')
 
 const NEW_EMAIL = 'admin@gnccrm.app'
 const OLD_EMAILS = ['program.admin@gnccrm.app']
-const NEW_PASSWORD = '314159'
+const NEW_PASSWORD = process.env.PLATFORM_ADMIN_PASSWORD
 
 async function main() {
   const db = new PrismaClient()
   try {
-    const hash = await bcrypt.hash(NEW_PASSWORD, 10)
     const admin = await db.user.findUnique({ where: { email: NEW_EMAIL } })
 
     if (admin) {
-      // Hedef hesap zaten var → yalnızca şifre/rol garanti edilir
-      const alreadyOk = admin.passwordHash && (await bcrypt.compare(NEW_PASSWORD, admin.passwordHash))
-      await db.user.update({
-        where: { id: admin.id },
-        data: { role: 'superadmin', status: 'active', ...(alreadyOk ? {} : { passwordHash: hash }) },
-      })
-      console.log(
-        alreadyOk
-          ? `= zaten güncel: ${NEW_EMAIL} (şifre değişmedi)`
-          : `✓ şifre güncellendi: ${NEW_EMAIL} → ${NEW_PASSWORD}`,
-      )
+      await db.user.update({ where: { id: admin.id }, data: { role: 'superadmin', status: 'active' } })
+      console.log(`= mevcut hesap: ${NEW_EMAIL} (şifre değişmedi)`)
     } else {
       // Eski e-postalı superadmin'i yeniden adlandır
       const old = await db.user.findFirst({ where: { email: { in: OLD_EMAILS }, role: 'superadmin' } })
       if (old) {
         await db.user.update({
           where: { id: old.id },
-          data: { email: NEW_EMAIL, passwordHash: hash, role: 'superadmin', status: 'active' },
+          data: { email: NEW_EMAIL, role: 'superadmin', status: 'active' },
         })
-        console.log(`✓ hesap taşındı: ${old.email} → ${NEW_EMAIL} (şifre: ${NEW_PASSWORD})`)
+        console.log(`✓ hesap taşındı: ${old.email} → ${NEW_EMAIL} (şifre değişmedi)`)
+      } else if (!NEW_PASSWORD) {
+        console.log('! hesap yok; oluşturmak için PLATFORM_ADMIN_PASSWORD tanımlayın')
       } else {
         // Hiç yoksa platform tenant'ı altında oluştur (seed sonrası garanti)
         const platform =
@@ -80,9 +73,10 @@ async function main() {
             status: 'active',
             title: 'Program Yöneticisi',
             employeeCode: 'GNC-001',
+            passwordHash: await bcrypt.hash(NEW_PASSWORD, 10),
           },
         })
-        console.log(`✓ oluşturuldu: ${NEW_EMAIL} (şifre: ${NEW_PASSWORD})`)
+        console.log(`✓ oluşturuldu: ${NEW_EMAIL}`)
       }
     }
 

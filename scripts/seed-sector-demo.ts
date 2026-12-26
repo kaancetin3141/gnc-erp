@@ -205,7 +205,7 @@ if (!market) {
         category: p.cat,
       },
     })
-    products.push({ id: created.id, name: created.name, price: p.price, taxRate: p.taxRate, stock: p.stock })
+    products.push({ id: created.id, name: created.name, price: p.price, taxRate: created.taxRate, stock: p.stock })
     // EAN-13 benzeri barkod
     let code = `869${String(i + 1).padStart(9, '0')}`
     code += String((9 - (code.split('').reduce((s, c, idx) => s + Number(c) * (idx % 2 === 0 ? 1 : 3), 0)) % 10) % 10)

@@ -166,7 +166,8 @@ export function InvoicesView() {
   const handleQuickStatus = async (inv: Invoice, status: 'odendi' | 'odeme_bekliyor') => {
     setBusyId(inv.id)
     try {
-      await apiPatch(`/api/invoices/${inv.id}`, { status })
+      const { cashWarning } = await apiPatch<{ cashWarning?: string }>(`/api/invoices/${inv.id}`, { status })
+      if (cashWarning) toast.warning(cashWarning)
       await qc.invalidateQueries({ queryKey: ['invoices'] })
       toast.success(
         status === 'odendi'

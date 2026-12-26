@@ -97,7 +97,7 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
    ```
    DATABASE_URL=file:./db/custom.db
    BASE_DOMAIN=gncinc.online
-   ADMIN_PASSWORD=314159        (değiştir!)
+   PLATFORM_ADMIN_PASSWORD=<güçlü-şifre>   (Program Admini ilk kez bununla oluşur)
    AUTH_SECRET=<rastgele-uzun-dizgi>
    ```
 4. **Domains** sekmesi → `https://app.gncinc.online` ekle → SSL otomatik gelir

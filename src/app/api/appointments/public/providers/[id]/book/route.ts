@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
+import { writeIfSlotFree } from '@/lib/appointment-booking'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
 import { upsertCustomerForAppointment } from '@/lib/appointment-customer-server'
 import { timeOffCoversRange, findClosureConflict, timeOffLabel } from '@/lib/appointment-timeoff'
@@ -211,7 +212,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   //   sonra müşteriye WhatsApp ile bilgi gönderilir.
   const status = provider.autoApprove && inWorkingHours ? 'onaylandi' : 'beklemede'
 
-  const appointment = await db.appointment.create({
+  const create = () => db.appointment.create({
     data: {
       providerId: id,
       customerId: registryCustomer?.id ?? null,
@@ -232,6 +233,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       service: { select: { id: true, name: true, duration: true, price: true } },
     },
   })
+  const appointment = await writeIfSlotFree({ providerId: id, staffId: finalStaffId, start: startDate, end: endDate }, create)
+  if (!appointment) return err('Seçilen zaman dolu, lütfen başka saat deneyin', 409)
 
   // Audit log (tenant'lı)
   try {

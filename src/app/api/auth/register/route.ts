@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { clientIp } from '@/lib/client-ip'
+import { nextEmployeeCode } from '@/lib/doc-number'
 import { getRolePermissions } from '@/lib/rbac'
 import { getSectorAdminPermissions, isTenantSector, resolveTenantSector } from '@/lib/tenant-sector'
 import { createSession, writeAuditLog } from '@/lib/auth'
@@ -24,12 +26,6 @@ const attempts = new Map<string, { count: number; resetAt: number }>()
 const MAX_ATTEMPTS = 15
 const WINDOW_MS = 15 * 60 * 1000
 
-function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || req.headers.get('x-real-ip')
-    || 'unknown'
-}
-
 function checkRateLimit(key: string): boolean {
   const now = Date.now()
   const rec = attempts.get(key)
@@ -43,7 +39,7 @@ function checkRateLimit(key: string): boolean {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-async function normalizeEmail(raw: string): string {
+async function normalizeEmail(raw: string): Promise<string> {
   let email = (raw || '').trim().toLowerCase()
   // IDN punycode geri çözümü (login ile aynı davranış)
   const atIdx = email.lastIndexOf('@')
@@ -103,7 +99,7 @@ export async function POST(req: NextRequest) {
     const sector = isTenantSector(sectorInput) ? sectorInput : 'crm'
 
     // Yeni şirket + davet kodu + seçilen sektör
-    let created: { id: string; inviteCode: string } | null = null
+    let created: { id: string; inviteCode: string | null } | null = null
     for (let attempt = 0; attempt < 5 && !created; attempt++) {
       try {
         created = await db.tenant.create({
@@ -142,9 +138,7 @@ export async function POST(req: NextRequest) {
     role = 'rep'
     title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Personel'
 
-    // Personel kodu üret: şirketteki kullanıcı sırasına göre P-0001...
-    const userCount = await db.user.count({ where: { tenantId } })
-    employeeCode = `P-${String(userCount + 1).padStart(4, '0')}`
+    employeeCode = await nextEmployeeCode(tenantId)
   }
 
   const passwordHash = await bcrypt.hash(password, 10)
@@ -168,7 +162,7 @@ export async function POST(req: NextRequest) {
   // Admin rolü için sektör yetkileri (buildSessionUser ile aynı tek kaynak).
   // 'new' modunda kurucunun SEÇTİĞİ sektör kullanılır — isim tahmini değil;
   // 'join' modunda personel zaten sektör yetkilerini rolünden alır.
-  let allPerms = [...rolePerms]
+  let allPerms: string[] = [...rolePerms]
   if (role === 'admin' && user.tenant) {
     const sector = resolveTenantSector({ ...user.tenant, sector: tenantSectorValue })
     const sectorPerms = getSectorAdminPermissions(sector)

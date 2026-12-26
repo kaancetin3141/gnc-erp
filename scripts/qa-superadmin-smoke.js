@@ -42,7 +42,7 @@ function check(label, cond, extra = '') {
 
 ;(async () => {
   // ─── 1) SUPERADMIN: platform geneli ───
-  const admin = await login('admin', '314159')
+  const admin = await login('admin', process.env.PLATFORM_ADMIN_PASSWORD)
   console.log('=== SUPERADMIN (admin) ===')
 
   const cust = await get(admin, '/api/customers')

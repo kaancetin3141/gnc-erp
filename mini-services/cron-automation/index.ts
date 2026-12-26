@@ -8,9 +8,12 @@ import { createServer } from 'http'
 const PORT = 3010
 const APP_URL = process.env.APP_URL || 'http://localhost:3000'
 // Servis kimliği: /api/auth artık email+şifre (bcrypt) istiyor — eski {userId} gövdesi 400 dönerdi.
-// Kimlik env'den gelir; sandbox default'u program admini (admin/314159).
+// Kimlik env'den gelir; şifre için varsayılan YOKTUR.
 const AUTOMATION_EMAIL = process.env.AUTOMATION_EMAIL || 'admin@gnccrm.app'
-const AUTOMATION_PASSWORD = process.env.AUTOMATION_PASSWORD || '314159'
+const AUTOMATION_PASSWORD = process.env.AUTOMATION_PASSWORD
+if (!AUTOMATION_PASSWORD) {
+  console.error('AUTOMATION_PASSWORD tanımlı değil — otomasyon oturum açamaz, görevler çalışmaz')
+}
 
 // ---- oturum: login → cache; 401'de bir kez re-login ----
 let cachedSession: string | null = null

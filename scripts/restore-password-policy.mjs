@@ -1,5 +1,5 @@
 // restore-password-policy.mjs — DB kurtarması sonrası şifre politikasını yeniden uygular
-// (Görev 2 semantiği: tüm CRM hesapları 1234, Program Admini admin/314159, sakinler 1234, oturumlar sıfır)
+// (Görev 2 semantiği: tüm CRM hesapları 1234, Program Admini PLATFORM_ADMIN_PASSWORD, sakinler 1234, oturumlar sıfır)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { PrismaClient } = require('@prisma/client');
@@ -9,25 +9,25 @@ const db = new PrismaClient();
 
 async function main() {
   const hash1234 = await bcrypt.hash('1234', 10);
-  const hash314159 = await bcrypt.hash('314159', 10);
+  const adminHash = await bcrypt.hash(process.env.PLATFORM_ADMIN_PASSWORD, 10);
 
-  // 1) Program Admini: admin@gnccrm.app + 314159 (update-program-admin.cjs ile aynı semantik)
+  // 1) Program Admini: admin@gnccrm.app  (update-program-admin.cjs ile aynı semantik)
   let admin = await db.user.findUnique({ where: { email: 'admin@gnccrm.app' } });
   if (!admin) {
     const old = await db.user.findFirst({ where: { email: 'program.admin@gnccrm.app', role: 'superadmin' } });
     if (old) {
       admin = await db.user.update({
         where: { id: old.id },
-        data: { email: 'admin@gnccrm.app', passwordHash: hash314159, role: 'superadmin', status: 'active' },
+        data: { email: 'admin@gnccrm.app', passwordHash: adminHash, role: 'superadmin', status: 'active' },
       });
-      console.log('✓ hesap taşındı: program.admin@gnccrm.app → admin@gnccrm.app (314159)');
+      console.log('✓ hesap taşındı: program.admin@gnccrm.app → admin@gnccrm.app');
     }
   } else {
     admin = await db.user.update({
       where: { id: admin.id },
-      data: { passwordHash: hash314159, role: 'superadmin', status: 'active' },
+      data: { passwordHash: adminHash, role: 'superadmin', status: 'active' },
     });
-    console.log('✓ admin@gnccrm.app şifresi 314159 olarak garanti edildi');
+    console.log('✓ admin@gnccrm.app şifresi güncellendi');
   }
 
   // 2) Diğer TÜM CRM kullanıcıları → 1234
@@ -51,7 +51,7 @@ async function main() {
   // Özet doğrulama
   const uc = await db.user.count();
   const rc = await db.resident.count();
-  console.log(`— Sonuç: User=${uc}, Resident=${rc}, admin=314159, diğerleri=1234`);
+  console.log(`— Sonuç: User=${uc}, Resident=${rc}, diğerleri=1234`);
 }
 
 main()

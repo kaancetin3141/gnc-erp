@@ -160,14 +160,13 @@ export function IrsaliyeFormDialog({
 
   // Hesaplamalar
   const computed = useMemo(() => {
-    let netWeight = 0
     const lines = form.lines.map((l) => {
       const qty = Number(l.qty) || 0
       const wpu = Number(l.weightPerUnit) || 0
       const total = qty * wpu
-      netWeight += total
       return { ...l, qty, weightPerUnit: wpu, totalWeight: total }
     })
+    const netWeight = lines.reduce((s, l) => s + l.totalWeight, 0)
     const palletWeight = Number(form.palletWeight) || 0
     const grossWeight = netWeight + palletWeight
     return { lines, netWeight, palletWeight, grossWeight }
