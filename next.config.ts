@@ -7,9 +7,6 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   reactStrictMode: false,
   allowedDevOrigins: [
     "https://preview-chat-a8272c7e-0fe5-478f-90b2-85f12319d1df.space-z.ai",

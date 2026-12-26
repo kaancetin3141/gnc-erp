@@ -102,6 +102,7 @@ export interface Customer {
   source: string
   address: string | null
   city: string | null
+  district?: string | null
   country: string
   lat: number | null
   lng: number | null

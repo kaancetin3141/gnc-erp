@@ -32,6 +32,7 @@ import { formatDateTime } from '@/lib/format'
 import { sendAppointmentApprovalWhatsApp, queueAppointmentApprovalWhatsApp } from '@/lib/appointment-whatsapp'
 import { useAppStore } from '@/store/app-store'
 import { MyScheduleManager } from './my-schedule-manager'
+import { getStatusMeta, PROVIDER_TYPES } from '@/lib/appointment-utils'
 import { MyServicesManager } from './my-services-manager'
 import { StorefrontDialog, type StorefrontProviderRef } from '@/components/admin/storefront-dialog'
 import { UserCircle2 } from 'lucide-react'
@@ -55,24 +56,6 @@ interface Appointment {
   staff: { id: string; name: string } | null
   service: { id: string; name: string; duration: number; price: number } | null
 }
-
-const PROVIDER_TYPES = [
-  { value: 'berber', label: 'Berber', icon: '💈' },
-  { value: 'kuafor', label: 'Kuaför', icon: '💇' },
-  { value: 'disci', label: 'Dişçi', icon: '🦷' },
-  { value: 'guzellik', label: 'Güzellik Merkezi', icon: '💅' },
-  { value: 'spa', label: 'SPA', icon: '🧖' },
-  { value: 'dovme', label: 'Dövmeci', icon: '🎨' },
-] as const
-
-const APPT_STATUS = [
-  { value: 'beklemede', label: 'Beklemede', color: 'text-amber-600 bg-amber-50 border-amber-200' },
-  { value: 'onaylandi', label: 'Onaylandı', color: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
-  { value: 'tamamlandi', label: 'Tamamlandı', color: 'text-teal-600 bg-teal-50 border-teal-200' },
-  { value: 'reddedildi', label: 'Reddedildi', color: 'text-slate-600 bg-slate-100 border-slate-200' },
-  { value: 'iptal', label: 'İptal', color: 'text-red-600 bg-red-50 border-red-200' },
-  { value: 'gelmedi', label: 'Gelmedi', color: 'text-rose-600 bg-rose-50 border-rose-200' },
-] as const
 
 export function AppointmentsView() {
   const qc = useQueryClient()
@@ -507,14 +490,14 @@ export function AppointmentsView() {
           ) : (
             <div className="space-y-1.5">
               {filteredAppointments.map((apt) => {
-                const st = APPT_STATUS.find((s) => s.value === apt.status)
+                const st = getStatusMeta(apt.status)
                 return (
-                  <Card key={apt.id} className={cn('shadow-soft overflow-hidden hover:shadow-md transition-shadow', 'border-l-4', st?.border ?? 'border-transparent')}>
+                  <Card key={apt.id} className={cn('shadow-soft overflow-hidden hover:shadow-md transition-shadow', 'border-l-4', st.border)}>
                     <CardContent className="p-3 sm:p-4 flex items-center gap-3 sm:gap-4">
                       {/* Saat bloğu — durum rengiyle vurgulu */}
                       <div className={cn(
                         'text-center shrink-0 w-[72px] sm:w-20 rounded-xl py-2 px-1',
-                        st?.bg ?? 'bg-muted/60',
+                        st.bg,
                       )}>
                         <div className="text-lg sm:text-xl font-bold tabular-nums leading-none">{formatTime(apt.date)}</div>
                         <div className="text-[10px] text-muted-foreground mt-1 tabular-nums flex items-center justify-center gap-0.5">
@@ -525,7 +508,7 @@ export function AppointmentsView() {
                           )}
                         </div>
                         {apt.service && (
-                          <div className={cn('text-[9px] font-medium mt-0.5 tabular-nums', st?.color ?? 'text-muted-foreground')}>
+                          <div className={cn('text-[9px] font-medium mt-0.5 tabular-nums', st.color)}>
                             {apt.service.duration}dk
                           </div>
                         )}
@@ -548,7 +531,7 @@ export function AppointmentsView() {
                               <UserCheck className="w-2.5 h-2.5" /> kayıtlı
                             </span>
                           )}
-                          <Badge variant="outline" className={cn('text-[10px]', st?.color ?? '')}>{st?.label}</Badge>
+                          <Badge variant="outline" className={cn('text-[10px]', st.color, st.bg, st.border)}>{st.label}</Badge>
                         </div>
                         <div className="flex items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-muted-foreground flex-wrap">
                           <span className="inline-flex items-center gap-1" title="Hizmet">
@@ -898,7 +881,7 @@ function ProviderCreateDialog({ tenantId, onCreated }: { tenantId: string; onCre
             <div><Label className="text-xs">Tür</Label>
               <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
                 <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                <SelectContent>{PROVIDER_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.icon} {t.label}</SelectItem>)}</SelectContent>
+                <SelectContent>{PROVIDER_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.emoji} {t.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div><Label className="text-xs">Şehir</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>
