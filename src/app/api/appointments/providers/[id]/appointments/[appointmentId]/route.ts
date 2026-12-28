@@ -97,6 +97,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const startTime = new Date(date)
     if (isNaN(startTime.getTime())) return err('Geçersiz tarih', 400)
     updateData.date = startTime
+    // Saat değiştiyse yeni saat için hatırlatma yeniden gönderilir
+    if (startTime.getTime() !== existing.date.getTime()) updateData.reminderSentAt = null
   }
 
   // PROGRAM DEĞİŞİKLİĞİ (R3) — tarih, hizmet VEYA personel değişince:

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, getVisibilityFilter } from '@/lib/api-utils'
+import { dateToLocalISO } from '@/lib/format'
 
 // GET /api/notifications — real notification feed for the bell icon
 export async function GET(req: NextRequest) {
@@ -31,12 +32,22 @@ export async function GET(req: NextRequest) {
     ...(visFilter.ownerId ? { ownerId: visFilter.ownerId } : {}),
   }
 
-  const [overdueTasks, dueSoonTasks, staleCustomers, dealsClosingSoon, wonDealsToday, pendingAppointments, upcomingAppointments, openedSlots] = await Promise.all([
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+
+  const [overdueTasks, reminderTasks, dueSoonTasks, staleCustomers, dealsClosingSoon, wonDealsToday, pendingAppointments, upcomingAppointments, openedSlots] = await Promise.all([
     db.task.findMany({
       where: { ...taskFilter, dueDate: { lt: now } },
       include: { customer: { select: { id: true, name: true } } },
       orderBy: { dueDate: 'asc' },
       take: 5,
+    }),
+    // Hatırlatma saati konmuş, bugünün görevleri (saati gelenler aşağıda seçilir)
+    db.task.findMany({
+      where: { ...taskFilter, reminderTime: { not: null }, dueDate: { gte: todayStart, lt: todayEnd } },
+      include: { customer: { select: { id: true, name: true } } },
+      orderBy: { reminderTime: 'asc' },
+      take: 20,
     }),
     db.task.findMany({
       where: { ...taskFilter, dueDate: { gte: now, lte: next3Days } },
@@ -111,7 +122,7 @@ export async function GET(req: NextRequest) {
 
   const notifications: Array<{
     id: string
-    type: 'overdue_task' | 'due_soon_task' | 'stale_customer' | 'deal_closing' | 'won_deal' | 'appointment_pending' | 'appointment_reminder' | 'waitlist_ready' | 'whatsapp_queued'
+    type: 'overdue_task' | 'due_soon_task' | 'task_reminder' | 'stale_customer' | 'deal_closing' | 'won_deal' | 'appointment_pending' | 'appointment_reminder' | 'waitlist_ready' | 'whatsapp_queued'
     severity: 'urgent' | 'warning' | 'info' | 'success'
     title: string
     description: string
@@ -131,6 +142,22 @@ export async function GET(req: NextRequest) {
       entityId: t.customer?.id,
       entityType: 'customer',
       meta: { taskId: t.id, priority: t.priority, daysOver },
+    })
+  }
+
+  const today = dateToLocalISO(now)
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  for (const t of reminderTasks) {
+    if (t.reminderTime! > clock) continue
+    notifications.push({
+      id: `tr_${t.id}_${today}`,
+      type: 'task_reminder',
+      severity: 'warning',
+      title: t.title,
+      description: `Hatırlatma ${t.reminderTime}${t.customer ? ` · ${t.customer.name}` : ''}`,
+      entityId: t.customer?.id,
+      entityType: 'customer',
+      meta: { taskId: t.id, priority: t.priority },
     })
   }
 
@@ -175,7 +202,7 @@ export async function GET(req: NextRequest) {
 
   if (wonDealsToday > 0) {
     notifications.push({
-      id: 'won_today',
+      id: `won_today_${today}`,
       type: 'won_deal',
       severity: 'success',
       title: `${wonDealsToday} fırsat kazanıldı!`,
@@ -242,7 +269,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Kuyrukta bekleyen WhatsApp mesajları — Merkez'den gönderilmeyi bekliyor
-  const [statsQueuedWa, oldestQueuedWa] = await Promise.all([
+  const [statsQueuedWa, oldestQueuedWa, newestQueuedWa] = await Promise.all([
     db.whatsAppMessage.count({
       where: { tenantId: user!.tenantId, status: 'kuyrukta' },
     }),
@@ -251,11 +278,17 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'asc' },
       select: { createdAt: true, customerName: true, contextNo: true },
     }),
+    db.whatsAppMessage.findFirst({
+      where: { tenantId: user!.tenantId, status: 'kuyrukta' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    }),
   ])
   if (oldestQueuedWa) {
     const waitingHours = Math.floor((now.getTime() - new Date(oldestQueuedWa.createdAt).getTime()) / (1000 * 60 * 60))
     notifications.push({
-      id: 'whatsapp_queued',
+      // Kimlik en yeni mesaja bağlı: okunduktan sonra yeni mesaj gelirse zil yeniden yanar
+      id: `whatsapp_queued_${newestQueuedWa?.id}`,
       type: 'whatsapp_queued',
       severity: waitingHours >= 24 ? 'warning' : 'info',
       title: `${statsQueuedWa} gönderilmemiş WhatsApp mesajı`,

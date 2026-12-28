@@ -237,7 +237,7 @@ model WhatsAppMessage {
   phone         String // E.164 hedef numara
   title         String? // kısa başlık: "Ödeme Hatırlatma — FAT-2026-003"
   body          String // tam mesaj metni
-  contextType   String    @default("serbest") // fatura_hatirlatma | teklif_gonderim | proforma_gonderim | randevu_onay | aidat_hatirlatma | serbest
+  contextType   String    @default("serbest") // fatura_hatirlatma | teklif_gonderim | proforma_gonderim | randevu_onay | randevu_hatirlatma | aidat_hatirlatma | serbest
   contextId     String? // ilgili kaydın id'si (invoice/quote/appointment)
   contextNo     String? // insan-okur referans: FAT-2026-003, TKL-2026-001
   amount        Float?
@@ -1318,7 +1318,8 @@ model Appointment {
   price         Float                @default(0)
   notes         String? // internal notlar
   source        String               @default("web") // web | phone | walk_in
-  reminderSent  Boolean              @default(false)
+  reminderSent  Boolean              @default(false) // onay bilgisi WhatsApp'tan gönderildi ("Bilgi Gönderildi")
+  reminderSentAt DateTime? // yaklaşan randevu hatırlatması (cron) — saat değişince sıfırlanır
   // Randevuyu OLUŞTURAN CRM kullanıcısı (manuel giriş). Web/misafir randevularında null.
   // Bildirim zili: kendi oluşturduğun randevuda ses çalmasın diye takip edilir.
   createdByUserId String?

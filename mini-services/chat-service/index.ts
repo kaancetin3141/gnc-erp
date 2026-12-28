@@ -1,33 +1,32 @@
 // ============================================================
 // GNC CRM — Chat Service (socket.io, mini-servis)
 // ============================================================
-// - PORT KESİN 3003 (sabit — env'den okuma YOK; Caddy XTransformPort kuralı)
-// - Socket.io path '/' DEĞİŞMEZ (Caddy forwarding kuralı)
 // - Sadece YAYINCI: mesajlar REST (/api/messages) üzerinden yazılır,
-//   Next.js API route'u POST /internal/emit ile bu servise bildirir.
-// - Kimlik doğrulama: socket.auth = { token } → yalnız Session tablosu.
+//   CRM POST /internal/emit ile bu servise bildirir.
+// - Tarayıcı CRM adresindeki /canli yolundan bağlanır (next.config.ts rewrites).
+// - Kimlik doğrulama: socket.auth = { token } → CRM'in /api/auth/session ucu.
+//   Veritabanına doğrudan bağlanmaz (Prisma yüklenmez → bellek düşük kalır).
+// Ortam: CHAT_INTERNAL_SECRET (zorunlu, CRM ile aynı), ERP_URL
 // ============================================================
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'http'
 import { Server } from 'socket.io'
-import { PrismaClient } from '@prisma/client'
 
-const PORT = 3005 // SABİT — Fruit Storm artık 3003'te (3003=customer oyun, 3002=customer-page, 3004=KaloriAI)
-// Ana uygulamadaki CHAT_INTERNAL_SECRET ile aynı olmalı; yoksa /internal/emit kapalıdır
+const PORT = 3013 // src/lib/chat-service-url.ts ile aynı olmalı
+const ERP_URL = process.env.ERP_URL || 'http://127.0.0.1:3000'
 const INTERNAL_SECRET = process.env.CHAT_INTERNAL_SECRET
 if (!INTERNAL_SECRET) console.warn('CHAT_INTERNAL_SECRET tanımlı değil — canlı bildirimler kapalı')
 
-const prisma = new PrismaClient()
-
-const httpServer = createServer()
+const httpServer = createServer((req, res) => {
+  const path = (req.url ?? '').split('?')[0]
+  if (path === '/internal/emit') void handleInternalEmit(req, res)
+  else if (path === '/health') respondJson(res, 200, { ok: true, online: onlineSockets.size, emit: !!INTERNAL_SECRET })
+  else respondJson(res, 404, { error: 'not found' })
+})
 
 const io = new Server(httpServer, {
-  // DO NOT change the path, it is used by Caddy to forward the request to the correct port
-  path: '/',
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST'],
-  },
+  path: '/canli',
+  addTrailingSlash: false,
   pingTimeout: 60000,
   pingInterval: 25000,
 })
@@ -70,23 +69,11 @@ io.use(async (socket, next) => {
       return next(new Error('Oturum token\'ı gerekli'))
     }
 
-    let authUser: HandshakeUser | null = null
-
-    const session = await prisma.session.findUnique({
-      where: { token },
-      include: { user: true },
+    const res = await fetch(`${ERP_URL}/api/auth/session`, {
+      headers: { 'x-gnc-session': token },
+      signal: AbortSignal.timeout(5000),
     })
-    if (
-      session &&
-      session.expiresAt > new Date() &&
-      session.user.status === 'active'
-    ) {
-      authUser = {
-        id: session.user.id,
-        name: session.user.name,
-        tenantId: session.user.tenantId,
-      }
-    }
+    const authUser = res.ok ? ((await res.json()) as { user?: HandshakeUser }).user : null
 
     if (!authUser) return next(new Error('Yetkisiz bağlantı'))
 
@@ -162,8 +149,6 @@ io.on('connection', (socket) => {
 })
 
 // ─── Internal REST: POST /internal/emit ──────────────────────
-// Socket.io path '/' tüm istekleri yakaladığı için aynı http server
-// üzerindeki bu ucu engine.handleRequest'ten ÖNCE kesiştiriyoruz.
 interface InternalEmitBody {
   secret?: string
   event?: 'message' | 'read' | 'cafe'
@@ -251,37 +236,14 @@ async function handleInternalEmit(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-type EngineWithHooks = {
-  handleRequest: (req: IncomingMessage, res: ServerResponse) => void
-}
-const engine = io.engine as unknown as EngineWithHooks
-const originalHandleRequest = engine.handleRequest.bind(engine)
-engine.handleRequest = (req: IncomingMessage, res: ServerResponse) => {
-  const url = (req.url ?? '').split('?')[0]
-  if (url === '/internal/emit') {
-    void handleInternalEmit(req, res)
-    return
-  }
-  originalHandleRequest(req, res)
-}
-
 // ─── Başlat ──────────────────────────────────────────────────
-httpServer.listen(PORT, () => {
-  console.log(`[${ts()}] GNC Chat Service (socket.io) http://127.0.0.1:${PORT} üzerinde çalışıyor`)
+httpServer.listen(PORT, '127.0.0.1', () => {
+  console.log(`[${ts()}] GNC Chat Service http://127.0.0.1:${PORT} üzerinde çalışıyor (CRM: ${ERP_URL})`)
 })
 
-process.on('SIGTERM', () => {
-  console.log(`[${ts()}] SIGTERM — kapanılıyor…`)
-  httpServer.close(() => {
-    void prisma.$disconnect()
-    process.exit(0)
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    console.log(`[${ts()}] ${signal} — kapanılıyor…`)
+    void io.close().finally(() => process.exit(0))
   })
-})
-
-process.on('SIGINT', () => {
-  console.log(`[${ts()}] SIGINT — kapanılıyor…`)
-  httpServer.close(() => {
-    void prisma.$disconnect()
-    process.exit(0)
-  })
-})
+}

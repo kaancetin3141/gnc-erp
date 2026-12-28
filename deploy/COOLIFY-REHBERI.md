@@ -171,14 +171,14 @@ curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash
    - `npx cap add ios` → Codemagic'te repo'yu bağla → build → App Store Connect'e yükle
 2. ⚠️ **Apple 4.2 reddi riski:** "sadece web sitesi sarmalayıcı" uygulamaları reddeder.
    Savunma için uygulamada şunları vurgula/görünür yap:
-   - 📲 Push bildirimler (randevu hatırlatma — 3011 servisin var zaten!)
+   - 📲 Push bildirimler (randevu hatırlatma — `/api/cron/reminders` hazır)
    - 📷 Kamera (işletme fotoğrafı / QR tarama)
    - 🔄 Çevrimdışı önbellek
 3. İlk inceleme 1–7 gün, reddolursa düzelt ipucu net gelir
 
 ### Push bildirimleri (önerilen — "canlı uygulama" hissi)
 - **OneSignal** ücretsiz katman: web + Android + iOS push tek panelden
-- CRM'de randevu oluşturulunca 3011 reminder servisi → OneSignal API → müşterinin
+- CRM'de randevu oluşturulunca `/api/cron/reminders` → OneSignal API → müşterinin
   telefonuna bildirim. (İstersen bir sonraki iş bu olsun — entegrasyon kodunu yazarım.)
 
 ---

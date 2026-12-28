@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok } from '@/lib/api-utils'
+import { getAutomationSettings } from '@/lib/automation'
 
 // GET — otomasyon ayarlarını ve durumunu getir
 export async function GET(req: NextRequest) {
@@ -8,21 +9,7 @@ export async function GET(req: NextRequest) {
   const authErr = requireAuth(user)
   if (authErr) return authErr
 
-  // Ayarları oku (defaults ile)
-  const settingsRows = await db.tenantSetting.findMany({
-    where: {
-      tenantId: user!.tenantId,
-      key: { in: ['automation.enabled', 'automation.thresholdDays'] },
-    },
-  })
-  const settingsMap: Record<string, string> = {
-    'automation.enabled': 'true',
-    'automation.thresholdDays': '30',
-  }
-  for (const s of settingsRows) settingsMap[s.key] = s.value
-
-  const enabled = settingsMap['automation.enabled'] !== 'false'
-  const thresholdDays = parseInt(settingsMap['automation.thresholdDays'] || '30')
+  const { enabled, thresholdDays } = await getAutomationSettings(user!.tenantId)
 
   const staleDate = new Date()
   staleDate.setDate(staleDate.getDate() - thresholdDays)

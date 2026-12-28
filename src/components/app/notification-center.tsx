@@ -18,7 +18,7 @@ import {
 
 interface Notification {
   id: string
-  type: 'overdue_task' | 'due_soon_task' | 'stale_customer' | 'deal_closing' | 'won_deal' | 'appointment_pending' | 'appointment_reminder' | 'waitlist_ready' | 'whatsapp_queued'
+  type: 'overdue_task' | 'due_soon_task' | 'task_reminder' | 'stale_customer' | 'deal_closing' | 'won_deal' | 'appointment_pending' | 'appointment_reminder' | 'waitlist_ready' | 'whatsapp_queued'
   severity: 'urgent' | 'warning' | 'info' | 'success'
   title: string
   description: string
@@ -43,6 +43,7 @@ const SEVERITY_CONFIG: Record<string, { icon: typeof Clock; color: string; bg: s
 const TYPE_LABELS: Record<string, string> = {
   overdue_task: 'Gecikmiş Görev',
   due_soon_task: 'Yaklaşan Görev',
+  task_reminder: 'Görev Hatırlatması',
   stale_customer: 'İletişimsiz Müşteri',
   deal_closing: 'Kapanış Yakını',
   won_deal: 'Kazanılan Fırsat',
@@ -60,25 +61,28 @@ const TYPE_ICONS: Partial<Record<string, typeof Clock>> = {
   whatsapp_queued: MessageSquareText,
 }
 
-const READ_STORAGE_KEY = 'gnc-notifications-read'
+const READ_STORAGE_KEY = 'gnc-notifications-read-v2'
 
-function getReadIds(): Set<string> {
+const READ_TTL = 7 * 24 * 60 * 60 * 1000
+
+// Okundu bilgisi bildirim başına 7 gün saklanır. (Tek ortak zaman damgası her
+// okumada yenilendiği için "iletişimsiz müşteri" gibi sabit kimlikli bildirimler
+// bir kez okununca bir daha hiç yanmıyordu.)
+function getReadIds(): Map<string, number> {
   try {
-    const stored = localStorage.getItem(READ_STORAGE_KEY)
-    if (!stored) return new Set()
-    const data = JSON.parse(stored) as { ids: string[]; ts: number }
-    // Expire read status after 7 days (notifications are dynamic)
-    const sevenDays = 7 * 24 * 60 * 60 * 1000
-    if (Date.now() - data.ts > sevenDays) return new Set()
-    return new Set(data.ids)
+    const data = JSON.parse(localStorage.getItem(READ_STORAGE_KEY) || '{}') as Record<string, unknown>
+    const now = Date.now()
+    return new Map(
+      Object.entries(data).filter((e): e is [string, number] => typeof e[1] === 'number' && now - e[1] < READ_TTL),
+    )
   } catch {
-    return new Set()
+    return new Map()
   }
 }
 
-function saveReadIds(ids: Set<string>) {
+function saveReadIds(ids: Map<string, number>) {
   try {
-    localStorage.setItem(READ_STORAGE_KEY, JSON.stringify({ ids: Array.from(ids), ts: Date.now() }))
+    localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(Object.fromEntries(ids)))
   } catch {
     // ignore
   }
@@ -87,9 +91,9 @@ function saveReadIds(ids: Set<string>) {
 export function NotificationCenter() {
   const { openCustomer, setView, user } = useAppStore()
   const [open, setOpen] = useState(false)
-  const [readIds, setReadIds] = useState<Set<string>>(() => {
+  const [readIds, setReadIds] = useState<Map<string, number>>(() => {
     // Lazy initializer — runs once on mount, no effect needed
-    if (typeof window === 'undefined') return new Set()
+    if (typeof window === 'undefined') return new Map()
     return getReadIds()
   })
 
@@ -116,9 +120,9 @@ export function NotificationCenter() {
       // Mark all current notifications as read after a short delay
       // (so the user sees the unread state briefly)
       setTimeout(() => {
-        const newReadIds = new Set(readIds)
+        const newReadIds = new Map(readIds)
         for (const n of notifications) {
-          newReadIds.add(n.id)
+          if (!newReadIds.has(n.id)) newReadIds.set(n.id, Date.now())
         }
         setReadIds(newReadIds)
         saveReadIds(newReadIds)
@@ -127,9 +131,9 @@ export function NotificationCenter() {
   }, [notifications, readIds])
 
   const handleMarkAllRead = () => {
-    const newReadIds = new Set(readIds)
+    const newReadIds = new Map(readIds)
     for (const n of notifications) {
-      newReadIds.add(n.id)
+      if (!newReadIds.has(n.id)) newReadIds.set(n.id, Date.now())
     }
     setReadIds(newReadIds)
     saveReadIds(newReadIds)
@@ -137,8 +141,8 @@ export function NotificationCenter() {
 
   const handleClick = (n: Notification) => {
     // Mark as read on click
-    const newReadIds = new Set(readIds)
-    newReadIds.add(n.id)
+    const newReadIds = new Map(readIds)
+    if (!newReadIds.has(n.id)) newReadIds.set(n.id, Date.now())
     setReadIds(newReadIds)
     saveReadIds(newReadIds)
     setOpen(false)
@@ -147,7 +151,7 @@ export function NotificationCenter() {
       setView('customers')
     } else if (n.entityType === 'customer' && n.entityId) {
       openCustomer(n.entityId)
-    } else if (n.type === 'due_soon_task' || n.type === 'overdue_task') {
+    } else if (n.type === 'due_soon_task' || n.type === 'task_reminder' || n.type === 'overdue_task') {
       setView('tasks')
     } else if (n.type === 'deal_closing' || n.type === 'won_deal') {
       setView('pipeline')

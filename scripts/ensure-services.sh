@@ -2,7 +2,7 @@
 # ============================================================
 # GNC CRM mini-service bekçisi — BU PROJEDE SADECE:
 #   CRM ana site (3000, ayrı yönetilir) + customer-page (3002)
-#   chat-service (3005), appointment-reminders (3011), cron-automation (3010)
+#   chat-service (3013) + zamanlanmış bildirim görevleri (/api/cron/*)
 #   cubiq oyunu (3006, /home/z/cubiq — klasör varsa beklenir, yoksa atlanır)
 # fruit-storm (3003) ve kaloriai (3004) BU PROJEDE YOK:
 #   kullanıcı onları sunucuya GitHub'dan ayrı yükler; klasör olmadığından
@@ -21,14 +21,8 @@ RESTARTED=""
 # --- Env self-healing: sandbox resume bazen .env dosyalarını geri sarıyor ---
 if [ -f "$BASE/../scripts/.cron-env" ]; then
   SECRET_LINE=$(grep CRON_SECRET "$BASE/../scripts/.cron-env" | head -1)
-  # 1) ana .env
   if [ -f "$BASE/../.env" ] && ! grep -q CRON_SECRET "$BASE/../.env"; then
     echo "$SECRET_LINE" >> "$BASE/../.env"
-  fi
-  # 2) appointment-reminders/.env
-  if [ ! -f "$BASE/appointment-reminders/.env" ]; then
-    printf '%s\nAPP_URL=http://localhost:3000\n' "$SECRET_LINE" > "$BASE/appointment-reminders/.env"
-    chmod 600 "$BASE/appointment-reminders/.env"
   fi
 fi
 
@@ -57,9 +51,7 @@ ensure() {
 # customer-page alt alan adı modu: {işletme}.gncinc.online Host başlığı → işletme sayfası.
 # package.json dev scripti de aynı default'u taşır (çift taraf idempotent).
 ensure customer-page 3002 "BASE_DOMAIN=${BASE_DOMAIN:-gncinc.online}"
-ensure chat-service 3005
-ensure appointment-reminders 3011
-ensure cron-automation 3010
+ensure chat-service 3013
 
 # --- Cubiq oyunu (3006, /home/z/cubiq) ---
 # fruit-storm (3003) / kaloriai (3004) gibi kullanıcı projelerinden:
@@ -103,6 +95,10 @@ if ! port_alive 3000; then
   done
   port_alive 3000 || RESTARTED="$RESTARTED crm-3000(SORUNLU)"
 fi
+
+# --- Zamanlanmış bildirim görevleri (sunucuda cron: deploy/bildirim/kur.sh) ---
+GNC_ERP_DIR="$BASE/.." GNC_STATE_DIR="$LOGDIR" GNC_ERP_PORT=3000 \
+  bash "$BASE/../deploy/bildirim/gnc-erp-gorev.sh" >> "$LOGDIR/erp-gorev.log" 2>&1
 
 if [ -n "$RESTARTED" ]; then
   echo "OK: yeniden başlatıldı:$RESTARTED"

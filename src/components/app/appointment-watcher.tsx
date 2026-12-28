@@ -7,14 +7,15 @@ import { apiGet } from '@/lib/api-client'
 import { useAppStore } from '@/store/app-store'
 import { hasPermission } from '@/lib/rbac'
 import { formatTime } from '@/lib/format'
+import { showDesktopNotification } from '@/lib/desktop-notification'
 import { playNewAppointmentSound, unlockNotificationAudio } from '@/lib/notification-sound'
 
 // ============================================================
 // YENİ RANDEVU İZLEYİCİ (gerçek zamanlı)
 //
 // 6 saniyede bir /api/appointments/feed yoklanır (sekme görünürken).
-// Sekme gizliyken ağ/DB yorulmaz; sekmeye dönüldüğünde ANINDA bir tur
-// çalışır. Yeni randevu geldiğinde:
+// Sekme gizliyken dakikada bir yoklanır (masaüstü bildirimi asıl o zaman
+// gerekir); sekmeye dönüldüğünde ANINDA bir tur çalışır. Yeni randevu geldiğinde:
 //   1. Kısa bildirim sesi (Web Audio, mute edilebilir)
 //   2. Toast + "Randevular" aksiyonu
 //   3. Sekme gizliyse masaüstü bildirimi (izin verildiyse)
@@ -45,6 +46,7 @@ interface FeedResponse {
 }
 
 const POLL_INTERVAL = 6_000 // 6 saniye (görünür sekme)
+const HIDDEN_POLL_INTERVAL = 60_000 // gizli sekme
 const SINCE_STORAGE_KEY = 'gnc-appt-feed-since'
 const SINCE_MAX_AGE = 10 * 60_000 // sekme kapalıyken en fazla 10 dk'lık randevular bildirim gelir
 const CHANNEL_NAME = 'gnc-appt-feed'
@@ -57,6 +59,7 @@ export function AppointmentWatcher() {
   const sinceRef = useRef<string | null>(null)
   const seenRef = useRef<Set<string>>(new Set())
   const busyRef = useRef(false)
+  const lastPollRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -110,9 +113,9 @@ export function AppointmentWatcher() {
 
     async function poll(force = false) {
       if (busyRef.current) return
-      // Gizli sekmede ağ/DB yormayalım; sekmeye dönülünce force=true ile çalışır.
-      if (typeof document !== 'undefined' && document.hidden && !force) return
+      if (document.hidden && !force && Date.now() - lastPollRef.current < HIDDEN_POLL_INTERVAL) return
       busyRef.current = true
+      lastPollRef.current = Date.now()
       try {
         const path = sinceRef.current
           ? `/api/appointments/feed?since=${encodeURIComponent(sinceRef.current)}`
@@ -163,26 +166,13 @@ export function AppointmentWatcher() {
         }
 
         // 3) Sekme gizliyse masaüstü bildirimi (izin verildiyse)
-        try {
-          if (
-            typeof Notification !== 'undefined' &&
-            Notification.permission === 'granted' &&
-            document.hidden &&
-            fresh[0]
-          ) {
-            const it = fresh[0]
-            const n = new Notification(
-              fresh.length > 1 ? `${fresh.length} yeni randevu` : 'Yeni randevu',
-              { body: label(it), tag: 'gnc-appt-' + it.id, icon: '/icon.svg' },
-            )
-            n.onclick = () => {
-              window.focus()
-              setView('appointments')
-              n.close()
-            }
-          }
-        } catch {
-          // Bildirim API kısıtlıysa yoksay
+        if (document.hidden) {
+          const it = fresh[0]
+          showDesktopNotification(fresh.length > 1 ? `${fresh.length} yeni randevu` : 'Yeni randevu', {
+            body: label(it),
+            tag: 'gnc-appt-' + it.id,
+            onClick: () => setView('appointments'),
+          })
         }
       } catch {
         // 401 → oturum düştü (apiClient logout yapar); ağ hatası → sessiz geç
