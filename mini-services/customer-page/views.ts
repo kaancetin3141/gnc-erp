@@ -1886,7 +1886,7 @@ export function memberPage(baseDomain: string, gwPort?: string | null): string {
         <span class="rem-ic" aria-hidden="true">${icon('bell', 20)}</span>
         <span class="rem-txt">
           <b>Hatırlatıcılar</b>
-          <span class="rem-sub" id="rem-state">Açık — randevu saatinden 2 saat önce hatırlatma alınır</span>
+          <span class="rem-sub" id="rem-state">Açık — takvime eklediğin randevular 2 saat önce hatırlatılır</span>
         </span>
         <span class="rem-sw" aria-hidden="true"><span class="rem-knob"></span></span>
       </button>
@@ -3337,8 +3337,8 @@ export const MEMBER_JS = `
     row.setAttribute('aria-checked', String(on));
     var st = document.getElementById('rem-state');
     if (st) st.textContent = on
-      ? 'Açık — randevu saatinden 2 saat önce hatırlatma alınır'
-      : 'Kapalı — hatırlatma alınmaz, istediğin an açabilirsin';
+      ? 'Açık — takvime eklediğin randevular 2 saat önce hatırlatılır'
+      : 'Kapalı — takvim dosyasına hatırlatma eklenmez, istediğin an açabilirsin';
   }
 
   // "📅 Takvime ekle" indirme linki (3002 same-origin proxy'si)
@@ -3704,7 +3704,7 @@ export const MEMBER_JS = `
       setReminders(on);
       renderRemPref();
       toast(on
-        ? 'Hatırlatıcılar açıldı — randevudan 2 saat önce hatırlatma alırsın.'
+        ? 'Hatırlatıcılar açıldı — takvime eklediğin randevular 2 saat önce hatırlatılır.'
         : 'Hatırlatıcılar kapatıldı.', 'ok');
       if (lastItems.length || loadCancelled().length) renderAppointments(lastItems);
     });

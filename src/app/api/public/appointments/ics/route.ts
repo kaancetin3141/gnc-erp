@@ -16,12 +16,10 @@ import { bearerToken, verifyToken, phoneSuffix, rawPhoneDigits, checkRateLimit }
 // Opsiyonel: &alarm=0 → VALARM (2 saat önce hatırlatma) bloğu
 //     eklenmez (üyenin "Hatırlatıcılar" tercihi kapalıysa).
 //
-// Zaman modeli: Appointment.date "floating local time" saklanır —
-// randevunun TR duvar saati Date'in UTC bileşenlerinde durur
-// (bkz. /api/reports/summary açıklaması). Bu yüzden DTSTART/DTEND
-// değerleri getUTC* metotlarıyla çıkarılır ve TZID=Europe/Istanbul
-// ile "yerel duvar saati" olarak yazılır — sunucu saat diliminden
-// bağımsız olarak doğru kalır.
+// Zaman modeli: Appointment.date gerçek andır (sunucu TZ=Europe/Istanbul ile
+// yazılır); takvime UTC olarak verilir, her takvim uygulaması kendi saatine
+// çevirir. (Önceden UTC bileşenleri "İstanbul saati" diye yazıldığı için
+// takvim kaydı ve alarmı 3 saat erkendi.)
 //
 // Yanıt: text/calendar; charset=utf-8 (CRLF satır sonları, UTF-8),
 // Content-Disposition: attachment; filename="randevu-<KOD>.ics",
@@ -44,15 +42,7 @@ interface IcsAppointment {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** Floating local time (TR duvar saati) → YYYYMMDDTHHMMSS */
-function icsFloating(d: Date): string {
-  return (
-    `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
-    `T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00`
-  )
-}
-
-/** UTC zaman damgası (DTSTAMP) → YYYYMMDDTHHMMSSZ */
+/** UTC zaman damgası → YYYYMMDDTHHMMSSZ */
 function icsUtc(d: Date): string {
   return (
     `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}` +
@@ -231,8 +221,8 @@ export async function GET(req: NextRequest) {
     'BEGIN:VEVENT',
     `UID:${appointment.id}@gncinc.online`,
     `DTSTAMP:${icsUtc(new Date())}`,
-    `DTSTART;TZID=Europe/Istanbul:${icsFloating(appointment.date)}`,
-    `DTEND;TZID=Europe/Istanbul:${icsFloating(end)}`,
+    `DTSTART:${icsUtc(appointment.date)}`,
+    `DTEND:${icsUtc(end)}`,
     `SUMMARY:${escText(summary)}`,
     `DESCRIPTION:${escText(description)}`,
     `LOCATION:${escText(location)}`,

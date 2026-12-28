@@ -1,13 +1,14 @@
 // Gerçek zamanlı yayım köprüsü — SERVER-SIDE ONLY
 // Next.js API route'ları mesaj yazıldığında / okundu işaretlendiğinde /
-// kafe sipariş değiştiğinde mini-services/chat-service (socket.io, PORT 3005)
+// kafe sipariş değiştiğinde mini-services/chat-service (socket.io)
 // üzerindeki /internal/emit ucuna fire-and-forget bildirim gönderir.
 // Servis kapalıysa sessizce geçilir — polling (refetchInterval) yedek olarak çalışır.
 // CHAT_INTERNAL_SECRET iki serviste de aynı olmalı; tanımlı değilse bildirim gönderilmez
 // ve ekranlar polling ile güncellenir.
-// NOT: port 3003 Fruit Storm'a (oyun) tahsis edildi; chat-service 3005'te.
 
-export const CHAT_SERVICE_EMIT_URL = 'http://127.0.0.1:3005/internal/emit'
+import { CHAT_SERVICE_URL } from './chat-service-url'
+
+export const CHAT_SERVICE_EMIT_URL = `${CHAT_SERVICE_URL}/internal/emit`
 
 export interface ChatRealtimePayload {
   event: 'message' | 'read' | 'cafe'

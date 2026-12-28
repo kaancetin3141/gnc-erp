@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { CHAT_SERVICE_URL } from "./src/lib/chat-service-url";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -8,6 +9,10 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  // Canlı bildirim bağlantısı (socket.io) → mini-services/chat-service
+  async rewrites() {
+    return [{ source: "/canli", destination: `${CHAT_SERVICE_URL}/canli` }];
+  },
   allowedDevOrigins: [
     "https://preview-chat-a8272c7e-0fe5-478f-90b2-85f12319d1df.space-z.ai",
     "*.space-z.ai",

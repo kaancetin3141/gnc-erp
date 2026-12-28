@@ -37,6 +37,7 @@ import { SocialView } from '@/components/social/social-view'
 import { DistributionCenter } from '@/components/distribution/distribution-center'
 import { AdminPanel } from '@/components/admin/admin-panel'
 import { AppointmentWatcher } from '@/components/app/appointment-watcher'
+import { NotificationWatcher } from '@/components/app/notification-watcher'
 import { HrView } from '@/components/hr/hr-view'
 import { SupportTicketsView } from '@/components/support/support-tickets-view'
 import { hasPermission } from '@/lib/rbac'
@@ -180,6 +181,8 @@ function AuthenticatedApp() {
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Yeni randevu izleyici — zil + ses + otomatik liste tazeleme (görünmez) */}
       <AppointmentWatcher />
+      {/* Yeni mesaj + görev hatırlatma uyarıları (görünmez) */}
+      <NotificationWatcher />
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar />

@@ -2,8 +2,8 @@
 
 // Gerçek zamanlı chat socket hook'u — tek paylaşılan (singleton) bağlantı.
 //
-// URL kuralı: ASLA port yazma, SADECE XTransformPort query (Caddy gateway).
-// Socket.io option'larında path VERİLMEZ (client default path '/' kalır).
+// Bağlantı CRM'in kendi adresindeki /canli yolundan gider; Next.js bunu
+// chat-service'e aktarır (next.config.ts rewrites). Ayrı nginx/Caddy ayarı gerekmez.
 //
 // Eventler (mini-services/chat-service):
 //  - chat:message  → yeni mesaj (REST'ten yazılır, servis yayınlar)
@@ -44,19 +44,29 @@ function getSharedSocket(token: string): Socket {
   if (sharedSocket && sharedSocketToken === token) return sharedSocket
   if (sharedSocket) sharedSocket.disconnect()
   sharedSocketToken = token
-  sharedSocket = io('/?XTransformPort=3005', {
-    transports: ['websocket', 'polling'],
-    // KRİTİK: chat-service socket.io path '/' ile kurulur (Caddy kuralı).
-    // path verilmezse istemci varsayılan '/socket.io/' ile yanlış yola
-    // bağlanır ve UI sonsuza dek "Bağlanıyor…" kalır.
-    path: '/',
+  sharedSocket = io({
+    // Önce polling: proxy WebSocket'i geçirmiyorsa bağlantı yine çalışır,
+    // geçiriyorsa kendiliğinden WebSocket'e yükselir.
+    transports: ['polling', 'websocket'],
+    path: '/canli',
+    addTrailingSlash: false,
     reconnection: true,
     reconnectionDelay: 1000,
-    reconnectionDelayMax: 5000,
+    // Servis kapalıyken sunucuyu yormayalım
+    reconnectionDelayMax: 30_000,
     timeout: 10000,
     auth: { token },
   })
-  return sharedSocket
+  // Servis bağlantıyı reddederse socket.io kendiliğinden yeniden denemez
+  // (ör. oturum o an doğrulanamadı) — seyrek aralıkla biz deneriz.
+  const socket = sharedSocket
+  socket.on('connect_error', () => {
+    if (socket.active) return
+    setTimeout(() => {
+      if (socket === sharedSocket && !socket.connected) socket.connect()
+    }, 30_000)
+  })
+  return socket
 }
 
 // Kafe realtime (use-cafe-socket) aynı singleton bağlantıyı paylaşır —

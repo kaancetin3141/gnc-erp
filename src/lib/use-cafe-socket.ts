@@ -1,6 +1,6 @@
 'use client'
 
-// Kafe gerçek zamanlı hook — chat-service (socket.io, port 3005) üzerinden
+// Kafe gerçek zamanlı hook — chat-service (socket.io) üzerinden
 // aynı tenant'taki tüm kafe ekranlarını canlı senkronize eder:
 //   komi sipariş açar  → barmen/mutfak FIFO kuyruğu anında güncellenir
 //   barmen 'hazir'     → komi/kasa ekranları anında güncellenir

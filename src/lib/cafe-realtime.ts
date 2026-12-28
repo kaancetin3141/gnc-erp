@@ -1,6 +1,6 @@
 // Kafe gerçek zamanlı yayım köprüsü — SERVER-SIDE ONLY
 // Kafe API route'ları sipariş/masa/kasa değişikliğinde chat-service
-// (socket.io, port 3005) üzerinden aynı tenant'taki tüm bağlı ekranlara
+// (socket.io) üzerinden aynı tenant'taki tüm bağlı ekranlara
 // (komi → barmen → mutfak → kasa) fire-and-forget bildirim gönderir.
 // Servis kapalıysa sessizce geçilir — polling (refetchInterval) yedek olarak çalışır.
 

@@ -17,6 +17,7 @@ export const WA_CONTEXT_TYPES = [
   { value: 'teklif_gonderim', label: 'Teklif Gönderimi' },
   { value: 'proforma_gonderim', label: 'Proforma Gönderimi' },
   { value: 'randevu_onay', label: 'Randevu Onayı' },
+  { value: 'randevu_hatirlatma', label: 'Randevu Hatırlatma' },
   { value: 'aidat_hatirlatma', label: 'Aidat Hatırlatma' },
   { value: 'serbest', label: 'Serbest Mesaj' },
 ] as const
