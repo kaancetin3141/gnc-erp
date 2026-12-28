@@ -38,6 +38,7 @@ import {
   daysSince,
 } from '@/lib/format'
 import { AgingReportCard } from './aging-report-card'
+import { CashflowCard } from './cashflow-card'
 import { AppointmentSummaryCards } from './appointment-summary-cards'
 import {
   DEAL_STAGES, ACTIVITY_TYPES, LOSS_REASONS,
@@ -733,6 +734,9 @@ function CrmReports({ data, openCustomer }: { data: ReportsData; openCustomer: (
 
       {/* ===== SECTION 11 — TAHSİLAT YAŞLANDIRMA RAPORU ===== */}
       <AgingReportCard />
+
+      {/* ===== SECTION 12 — NAKİT AKIŞI ÖNGÖRÜSÜ ===== */}
+      <CashflowCard />
     </>
   )
 }

@@ -58,6 +58,7 @@ import {
   formatDate, formatDateTime, daysSince, initials, getActivityStatusColor, dateToLocalISO,
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { StatementDialog } from '@/components/customers/statement-dialog'
 import { toTry, overdueDays, useFxRates } from '@/components/erp/parts/invoice-utils'
 import { TemplatePickerDialog } from '@/components/settings/template-picker-dialog'
 import { WhatsAppQuickComposer } from '@/components/whatsapp/quick-composer-dialog'
@@ -1854,7 +1855,7 @@ export function Customer360() {
           <QuotesTab customerId={selectedCustomerId} />
         </TabsContent>
         <TabsContent value="invoices" className="mt-3">
-          <InvoicesTab customerId={selectedCustomerId} />
+          <InvoicesTab customerId={selectedCustomerId} customerName={customer.name} />
         </TabsContent>
         <TabsContent value="map" className="mt-3">
           <MapTab customer={customer} />
@@ -2259,7 +2260,7 @@ function CollectionSummary({ invoices }: { invoices: InvoiceItem[] }) {
   )
 }
 
-function InvoicesTab({ customerId }: { customerId: string }) {
+function InvoicesTab({ customerId, customerName }: { customerId: string; customerName: string }) {
   const { data: invoices = [], isLoading } = useQuery<InvoiceItem[]>({
     queryKey: ['customer-invoices', customerId],
     queryFn: () => apiGet(`/api/invoices?customerId=${customerId}&limit=50`),
@@ -2285,6 +2286,9 @@ function InvoicesTab({ customerId }: { customerId: string }) {
   return (
     <>
       <CollectionSummary invoices={invoices} />
+      <div className="flex justify-end my-2">
+        <StatementDialog customerId={customerId} customerName={customerName} />
+      </div>
       <div className="space-y-2">
         {invoices.map((inv) => {
           const isOverdue = inv.status === 'odeme_bekliyor' && inv.dueDate && new Date(inv.dueDate) < new Date()
