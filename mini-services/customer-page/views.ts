@@ -1685,7 +1685,8 @@ export function detailPage(a: {
           <span class="okmark" aria-hidden="true">${icon('clock', 28)}</span>
           <h3>Bekleme listesine alındınız!</h3>
           <p class="sub" id="wl-done-msg">Randevu açılır açılmaz sizi arayacağız.</p>
-          <p class="mini-note" style="text-align:center">Durumunu <a href="${esc(memberHref(a.gwPort))}">Bekleme Durumum</a> sorgusuyla takip edebilirsin.</p>
+          <p class="sub">Takip kodun: <strong id="wl-code" style="letter-spacing:1px"></strong></p>
+          <p class="mini-note" style="text-align:center">Kodu not al. <a href="${esc(memberHref(a.gwPort))}">Bekleme Durumum</a> sayfasında telefonun ve bu kodla durumunu görebilirsin.</p>
         </div>
       </div>
     </section>`
@@ -1900,10 +1901,11 @@ export function memberPage(baseDomain: string, gwPort?: string | null): string {
   <section class="wlq-wrap reveal" aria-labelledby="wlq-h">
     <h2 class="section-title" id="wlq-h" style="margin:0 0 8px;font-size:28px">Bekleme Durumum</h2>
     <div class="mem-card">
-      <p class="mini-note" style="margin:0 0 12px">Dolu slot için bekleme listesine girdiysen, telefon numaranla durumunu sorgulayabilirsin — üye olman gerekmez.</p>
+      <p class="mini-note" style="margin:0 0 12px">Dolu slot için bekleme listesine girdiysen, telefon numaran ve takip kodunla durumunu görebilirsin. Üye girişi yaptıysan kod gerekmez.</p>
       <form id="wlq-form" novalidate>
         <div class="wlq-row">
           <input id="wlq-phone" type="tel" placeholder="0555 111 22 33" inputmode="tel" autocomplete="tel" aria-label="Telefon numarası">
+          <input id="wlq-code" type="text" placeholder="Takip kodu" maxlength="8" autocomplete="off" aria-label="Takip kodu" style="text-transform:uppercase">
           <button type="submit" class="btn btn-primary" style="width:auto;padding:12px 20px">${icon('search', 15)} Sorgula</button>
         </div>
         <p class="form-err" id="wlq-err" hidden></p>
@@ -3103,6 +3105,8 @@ export const DETAIL_JS = `
             wlForm.hidden = true;
             var m = document.getElementById('wl-done-msg');
             if (m && x.j.message) m.textContent = x.j.message;
+            var codeEl = document.getElementById('wl-code');
+            if (codeEl) codeEl.textContent = String(x.j.id || '').slice(-8).toUpperCase();
             if (wlDone) {
               wlDone.hidden = false;
               try { wlDone.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
@@ -3855,6 +3859,7 @@ export const MEMBER_JS = `
     var qForm = document.getElementById('wlq-form');
     if (!qForm) return;
     var phoneEl = document.getElementById('wlq-phone');
+    var codeEl = document.getElementById('wlq-code');
     var errEl = document.getElementById('wlq-err');
     var resEl = document.getElementById('wlq-result');
     if (phoneEl) phoneEl.addEventListener('input', function () { maskTrPhone(phoneEl); });
@@ -3875,9 +3880,19 @@ export const MEMBER_JS = `
       ev.preventDefault();
       if (errEl) errEl.hidden = true;
       var phone = (phoneEl ? phoneEl.value : '').trim();
-      if (phone.replace(/\\D/g, '').length < 10) return wlqErr('Geçerli bir telefon numarası gir (örn. 0555 111 22 33).');
+      var code = (codeEl ? codeEl.value : '').trim();
+      var auth = readAuth();
+      var headers = { accept: 'application/json' };
+      var query = '';
+      if (auth && !code) {
+        headers.authorization = 'Bearer ' + auth.token;
+      } else {
+        if (phone.replace(/\\D/g, '').length < 10) return wlqErr('Geçerli bir telefon numarası gir (örn. 0555 111 22 33).');
+        if (code.length !== 8) return wlqErr('Listeye girerken verilen 8 karakterli takip kodunu yaz.');
+        query = '?phone=' + encodeURIComponent(phone) + '&code=' + encodeURIComponent(code);
+      }
       if (resEl) resEl.innerHTML = '<div class="mem-card" style="text-align:center;color:var(--sub)"><span class="spin dark"></span> Bekleme kayıtların sorgulanıyor…</div>';
-      fetch(gwq('/api/waitlist?phone=' + encodeURIComponent(phone)), { headers: { accept: 'application/json' } })
+      fetch(gwq('/api/waitlist' + query), { headers: headers })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
           if (!x.ok) {
@@ -3887,7 +3902,7 @@ export const MEMBER_JS = `
           var items = (x.j && x.j.items) || [];
           if (!resEl) return;
           if (!items.length) {
-            resEl.innerHTML = '<div class="mem-card empty-box">Bu numaraya ait aktif bekleme kaydı yok.<br><span style="font-size:.85rem">Dolu bir slot için işletme sayfasındaki "Dolu mu? Bekleme listesine gir" ile listeye girebilirsin.</span></div>';
+            resEl.innerHTML = '<div class="mem-card empty-box">Aktif bekleme kaydı bulunamadı.<br><span style="font-size:.85rem">Dolu bir slot için işletme sayfasındaki "Dolu mu? Bekleme listesine gir" ile listeye girebilirsin.</span></div>';
             return;
           }
           resEl.innerHTML = items.map(function (w) {
