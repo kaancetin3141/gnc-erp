@@ -429,7 +429,7 @@ Bun.serve({
 
       // --- API: bekleme listesi proxy'si (CRM /api/public/waitlist → same-origin)
       // POST /api/waitlist → beklemeye gir (üye token'ı varsa Bearer iletilir)
-      // GET  /api/waitlist?phone=  → "Bekleme Durumum" sorgusu
+      // GET  /api/waitlist?phone=&code= (ya da üye token'ı) → "Bekleme Durumum" sorgusu
       // Gerçek istemci IP'si (x-forwarded-for) rate limit için taşınır —
       // aksi halde tüm müşteri sitesi istekleri tek 'unknown' kovasına düşerdi.
       if (path === '/api/waitlist') {

@@ -19,9 +19,10 @@ import {
 //   · Üye token'ı (Bearer ya da gövde) GEÇERLİyse memberId FK bağlanır
 //   · Aynı telefon + aynı gün + aynı işletme için 'waiting' kayıt → 409
 //   · IP rate limit: 15 dakikada 10 kayıt → 429
-// GET /api/public/waitlist?phone=&providerSlug= — müşterinin kendi
+// GET /api/public/waitlist?phone=&code=&providerSlug= — müşterinin kendi
 //   bekleme durumu sorgusu (yalnız waiting/notified/booked döner;
-//   telefon TAM eşleşme 905XXXXXXXXX; rate limit 30/15dk)
+//   rate limit 30/15dk). Yalnız telefon yetmez: code, o numaranın bir
+//   kaydının son 8 hanesidir. Üye (Bearer) kodsuz kendi kayıtlarını görür.
 // ============================================================
 
 const SLOT_RE = /^([01]?\d|2[0-3]):[0-5]\d$/
@@ -189,15 +190,31 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url)
   const phoneRaw = (url.searchParams.get('phone') || '').trim()
   const providerSlug = (url.searchParams.get('providerSlug') || '').trim()
-  const phone = normalizePhoneDigits(phoneRaw)
-  if (!phone) return err('Telefon numarası gerekli.', 400)
-  if (phone.length !== 12 || !phone.startsWith('90')) {
-    return err('Geçerli bir telefon numarası gir (örn. 0555 111 22 33).', 400)
+  const code = (url.searchParams.get('code') || '').trim().toLowerCase()
+  const token = bearerToken(req)
+  const memberId = !code && token ? verifyToken(token) : null
+
+  let owner: { memberId: string } | { customerPhone: string }
+  if (memberId) {
+    owner = { memberId }
+  } else {
+    const phone = normalizePhoneDigits(phoneRaw)
+    if (phone.length !== 12 || !phone.startsWith('90')) {
+      return err('Geçerli bir telefon numarası gir (örn. 0555 111 22 33).', 400)
+    }
+    if (!/^[a-z0-9]{8}$/.test(code)) return err('Bekleme listesine girerken verilen 8 karakterli takip kodunu yaz.', 400)
+    const known = await db.waitlistEntry.findFirst({
+      where: { customerPhone: phone, id: { endsWith: code } },
+      select: { id: true },
+    })
+    // Numaranın listede olup olmadığı belli olmasın: yanlış kod da boş liste döner
+    if (!known) return ok({ items: [], total: 0 })
+    owner = { customerPhone: phone }
   }
 
   const items = await db.waitlistEntry.findMany({
     where: {
-      customerPhone: phone, // TAM eşleşme — normalize edilmiş 905XXXXXXXXX
+      ...owner,
       status: { in: PUBLIC_STATUSES },
       ...(providerSlug ? { provider: { slug: providerSlug } } : {}),
     },
