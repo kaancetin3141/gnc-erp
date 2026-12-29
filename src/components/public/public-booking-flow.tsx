@@ -20,6 +20,8 @@ import {
   DAY_KEYS,
 } from '@/lib/appointment-utils'
 import { formatCurrency } from '@/lib/format'
+import { dealPercent, dealPrice, type Deal } from '@/lib/deals'
+import { slotToDateTime } from '@/lib/appointment-utils'
 import { toast } from 'sonner'
 import {
   Check,
@@ -188,6 +190,7 @@ interface Provider {
   phone: string | null
   email: string | null
   photo: string | null
+  deals?: Deal[]
   workingHours: WorkingHours
 }
 
@@ -208,6 +211,7 @@ interface ProviderListItem {
 interface AvailabilitySlot {
   time: string
   available: boolean
+  discount?: number
 }
 
 interface AvailabilityResponse {
@@ -1064,7 +1068,7 @@ function CalendarPage({
                         disabled={!s.available}
                         onClick={() => onPick(selectedDate, s.time)}
                         className={cn(
-                          'h-10 rounded-lg border text-sm font-medium transition-all',
+                          'min-h-10 rounded-lg border text-sm font-medium transition-all',
                           !s.available && 'opacity-30 cursor-not-allowed bg-muted/30 line-through',
                           isSelected
                             ? cn(brand.bg, 'text-white border-transparent')
@@ -1074,6 +1078,11 @@ function CalendarPage({
                         )}
                       >
                         {s.time}
+                        {s.available && !!s.discount && (
+                          <span className={cn('block text-[10px] font-semibold leading-tight pb-0.5', isSelected ? 'text-white' : brand.text)}>
+                            %{s.discount} indirim
+                          </span>
+                        )}
                       </button>
                     )
                   })}
@@ -1146,6 +1155,7 @@ function ConfirmPage({
   const staffList = data?.staff ?? []
   const brand = getBrand(provider?.type)
   const service = services.find((s) => s.id === serviceId)
+  const discount = date && time ? dealPercent(provider?.deals ?? [], slotToDateTime(date, time)) : 0
   const staff = staffId && staffId !== 'any' ? staffList.find((s) => s.id === staffId) : null
 
   const [customer, setCustomer] = useState({
@@ -1240,7 +1250,15 @@ function ConfirmPage({
               {service && (
                 <div className="flex items-center gap-2 font-semibold">
                   <Tag className={cn('w-3.5 h-3.5', brand.text)} />
-                  <span className={brand.text}>{formatCurrency(service.price, service.currency)}</span>
+                  {discount > 0 && (
+                    <span className="font-normal text-muted-foreground line-through">
+                      {formatCurrency(service.price, service.currency)}
+                    </span>
+                  )}
+                  <span className={brand.text}>
+                    {formatCurrency(dealPrice(service.price, discount), service.currency)}
+                    {discount > 0 && ` (%${discount} fırsat saati indirimi)`}
+                  </span>
                 </div>
               )}
             </div>

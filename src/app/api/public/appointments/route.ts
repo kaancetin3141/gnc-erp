@@ -1,3 +1,4 @@
+import { dealPercent, dealPrice, parseDeals } from '@/lib/deals'
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
@@ -110,7 +111,7 @@ export async function POST(req: NextRequest) {
       isActive: true,
       tenantId: true,
       slug: true,
-      autoApprove: true,
+      autoApprove: true, deals: true,
     },
   })
   if (!provider) {
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest) {
         isActive: true,
         tenantId: true,
         slug: true,
-        autoApprove: true,
+        autoApprove: true, deals: true,
       },
     })
     if (!provider) return err('İşletme bulunamadı', 404)
@@ -347,7 +348,7 @@ export async function POST(req: NextRequest) {
       date: startDate,
       endTime: endDate,
       status,
-      price: service.price,
+      price: dealPrice(service.price, dealPercent(parseDeals(provider.deals), startDate)),
       source: 'web',
     },
     include: {

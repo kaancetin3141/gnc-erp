@@ -25,7 +25,8 @@ import {
   type DaySchedule,
   type ProviderType,
 } from '@/lib/appointment-utils'
-import { Save, Building2, Clock, Zap, Power, PowerOff } from 'lucide-react'
+import { MAX_DEALS, dealError, parseDeals, type Deal } from '@/lib/deals'
+import { Save, Building2, Clock, Zap, Power, PowerOff, BadgePercent, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ============================================================
@@ -44,6 +45,7 @@ interface Provider {
   photo: string | null
   workingHours: string
   autoApprove: boolean
+  deals?: string
   isActive: boolean
 }
 
@@ -72,6 +74,7 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
     isActive: true,
   })
   const [wh, setWh] = useState<WorkingHours>(DEFAULT_WORKING_HOURS)
+  const [deals, setDeals] = useState<Deal[]>([])
   const [saving, setSaving] = useState(false)
   const [togglingActive, setTogglingActive] = useState(false)
 
@@ -89,6 +92,7 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
         autoApprove: data.autoApprove ?? true,
         isActive: data.isActive,
       })
+      setDeals(parseDeals(data.deals))
       try {
         const parsed = JSON.parse(data.workingHours) as WorkingHours
         setWh({ ...DEFAULT_WORKING_HOURS, ...parsed })
@@ -101,6 +105,11 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
   async function handleSave() {
     if (!form.name.trim()) {
       toast.error('İşletme adı gerekli')
+      return
+    }
+    const dealErr = deals.map(dealError).find(Boolean)
+    if (dealErr) {
+      toast.error(dealErr)
       return
     }
     setSaving(true)
@@ -117,6 +126,7 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
         autoApprove: form.autoApprove,
         isActive: form.isActive,
         workingHours: wh,
+        deals,
       })
       qc.invalidateQueries({ queryKey: ['appointment-provider', providerId] })
       qc.invalidateQueries({ queryKey: ['appointment-providers'] })
@@ -154,6 +164,10 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
       ...prev,
       [day]: { ...prev[day], ...patch },
     }))
+  }
+
+  function updateDeal(i: number, patch: Partial<Deal>) {
+    setDeals((prev) => prev.map((d, j) => (j === i ? { ...d, ...patch } : d)))
   }
 
   function toggleDayClosed(day: string, closed: boolean) {
@@ -407,6 +421,62 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
               Varsayılana Dön (Pzt-Cmt 09-19, Pazar Kapalı)
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Fırsat Saatleri */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <BadgePercent className="w-4 h-4 text-emerald-600" />
+            Fırsat Saatleri
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-xs text-muted-foreground mb-3">
+            Sakin saatlerinize indirim tanımlayın. Bu aralıkta başlayan online randevular indirimli fiyatla açılır,
+            randevu sayfasında yüzdesiyle görünür. Panelden sizin girdiğiniz randevulara uygulanmaz.
+          </p>
+          {deals.map((d, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg border bg-card">
+              <Select value={d.day} onValueChange={(day) => updateDeal(i, { day })}>
+                <SelectTrigger className="w-36 h-9 text-sm" aria-label="Gün">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DAY_KEYS.map((k) => <SelectItem key={k} value={k}>{DAY_LABELS[k]}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Input
+                type="time" aria-label="Başlangıç" value={d.start} className="w-28 h-9 text-sm"
+                onChange={(e) => updateDeal(i, { start: e.target.value })}
+              />
+              <span className="text-muted-foreground text-xs">ile</span>
+              <Input
+                type="time" aria-label="Bitiş" value={d.end} className="w-28 h-9 text-sm"
+                onChange={(e) => updateDeal(i, { end: e.target.value })}
+              />
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm text-muted-foreground">%</span>
+                <Input
+                  type="number" min={5} max={70} aria-label="İndirim yüzdesi" value={d.percent || ''} className="w-20 h-9 text-sm"
+                  onChange={(e) => updateDeal(i, { percent: Number(e.target.value) })}
+                />
+              </div>
+              <Button
+                variant="ghost" size="icon" className="ml-auto text-muted-foreground hover:text-red-600" aria-label="Fırsat saatini sil"
+                onClick={() => setDeals((prev) => prev.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
+          ))}
+          <Button
+            variant="outline" size="sm" className="text-xs" disabled={deals.length >= MAX_DEALS}
+            onClick={() => setDeals((prev) => [...prev, { day: 'tue', start: '10:00', end: '13:00', percent: 20 }])}
+          >
+            <Plus className="w-3.5 h-3.5 mr-1.5" /> Fırsat saati ekle
+          </Button>
         </CardContent>
       </Card>
 

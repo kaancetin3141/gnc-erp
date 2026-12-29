@@ -1,3 +1,4 @@
+import { dealPercent, dealPrice, parseDeals } from '@/lib/deals'
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { writeIfSlotFree } from '@/lib/appointment-booking'
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const provider = await db.serviceProvider.findUnique({
     where: { id },
-    select: { id: true, workingHours: true, isActive: true, tenantId: true, autoApprove: true, name: true, phone: true },
+    select: { id: true, workingHours: true, isActive: true, tenantId: true, autoApprove: true, deals: true, name: true, phone: true },
   })
   if (!provider || !provider.isActive) return err('İşletme bulunamadı', 404)
 
@@ -225,7 +226,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       date: startDate,
       endTime: endDate,
       status,
-      price: service.price,
+      price: dealPrice(service.price, dealPercent(parseDeals(provider.deals), startDate)),
       source: 'web',
     },
     include: {

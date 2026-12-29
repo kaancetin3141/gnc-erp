@@ -1,3 +1,4 @@
+import { validateDeals } from '@/lib/deals'
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession, requireAuth, ok, err, safeJsonParse } from '@/lib/api-utils'
@@ -70,6 +71,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // Çalışma saatleri — obje gelirse JSON string'e çevir (DB kolonu String)
   if (updateData.workingHours && typeof updateData.workingHours === 'object') {
     updateData.workingHours = JSON.stringify(updateData.workingHours)
+  }
+
+  if ('deals' in body) {
+    const v = validateDeals(body.deals)
+    if ('error' in v) return err(v.error, 400)
+    updateData.deals = JSON.stringify(v.deals)
   }
 
   // Adres/il/ilçe değişti mi? Değiştiyse koordinatı yeniden bul.

@@ -103,6 +103,8 @@ function normBiz(it: Json): Json {
     lng: typeof it.lng === 'number' && !isNaN(it.lng) ? it.lng : it.lng != null && !isNaN(Number(it.lng)) ? Number(it.lng) : null,
     workingHours: it.workingHours && typeof it.workingHours === 'object' ? it.workingHours : {},
     services: Array.isArray(it.services) ? it.services : [],
+    // fırsat saatleri: [{ day, start, end, percent }]
+    deals: Array.isArray(it.deals) ? it.deals : [],
     // değerlendirme özeti (ana sayfa kartındaki rozeti)
     ratingAvg: typeof it.ratingAvg === 'number' ? it.ratingAvg : 0,
     ratingCount: typeof it.ratingCount === 'number' ? it.ratingCount : 0,

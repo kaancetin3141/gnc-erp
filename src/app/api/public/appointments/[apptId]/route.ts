@@ -45,7 +45,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ app
     providerSlug: appointment.provider.slug,
     serviceName: appointment.service?.name ?? null,
     serviceDuration: appointment.service?.duration ?? null,
-    servicePrice: appointment.service?.price ?? appointment.price,
+    servicePrice: appointment.price || (appointment.service?.price ?? 0),
     serviceCurrency: appointment.service?.currency ?? 'TRY',
     staffName: appointment.staff?.name ?? null,
     staffTitle: appointment.staff?.title ?? null,
