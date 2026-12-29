@@ -637,7 +637,8 @@ html.js .hero-shot-img{animation:heroZoom 1.2s var(--ease) both}
 .ws.on .ws-dot{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 0 4px rgba(0,113,227,.14)}
 .ws.on .ws-t{color:var(--ink);font-weight:600}
 @media(max-width:640px){.ws-t{display:none}.ws-bar{gap:12px}}
-.wstep{display:grid;gap:12px}
+.wstep{display:grid;gap:12px;min-width:0}
+.wstep>*{min-width:0}
 .wstep[hidden]{display:none}
 .wstep-in{animation:wstepIn .4s var(--ease) both}
 @keyframes wstepIn{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:none}}
@@ -720,6 +721,14 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
   font:inherit;font-size:14px;font-weight:500;cursor:pointer;min-height:44px;transition:all .15s;
 }
 .quick-slot:hover{background:var(--blue);border-color:var(--blue);color:#fff}
+.people{display:flex;gap:8px;margin:8px 0 20px}
+.people-btn{
+  flex:1;max-width:76px;min-height:44px;border-radius:14px;border:1px solid var(--hair-strong);background:#fff;
+  font:inherit;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer;transition:all .18s var(--ease);
+}
+.people-btn:hover{border-color:var(--sub)}
+.people-btn:focus-visible{outline:3px solid rgba(0,113,227,.45)}
+.people-btn.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .slot{
   border:1px solid var(--hair-strong);background:#fff;border-radius:980px;cursor:pointer;
@@ -1621,7 +1630,11 @@ export function detailPage(a: {
           <div class="dates" id="dates" role="group" aria-labelledby="dates-l"></div>
         </div>
         <div>
-          <span class="f-label" id="slots-l">Saat seç</span>
+          <span class="f-label" id="people-l">Kaç kişi? <span class="mini-note" style="font-weight:400">· aynı hizmet için</span></span>
+        <div class="people" id="people" role="group" aria-labelledby="people-l">
+          ${[1, 2, 3, 4].map((n) => `<button type="button" class="people-btn${n === 1 ? ' on' : ''}" data-n="${n}" aria-pressed="${n === 1}">${n}</button>`).join('')}
+        </div>
+        <span class="f-label" id="slots-l">Saat seç</span>
           <button type="button" class="quick-slot" id="quick-slot" hidden aria-label="İlk uygun saati seç"></button>
           <div class="slots" id="slots" aria-live="polite" aria-labelledby="slots-l"></div>
           <button type="button" class="wl-teaser" id="wl-open">${icon('clock', 15)} Dolu mu? Bekleme listesine gir</button>
@@ -2413,7 +2426,8 @@ export const DETAIL_JS = `
     return p + (p.indexOf('?') === -1 ? '?' : '&') + 'XTransformPort=' + encodeURIComponent(GWPORT);
   }
   var $ = function (s) { return document.querySelector(s); };
-  var state = { serviceId: null, staffId: 'any', date: null, time: null };
+  var state = { serviceId: null, staffId: 'any', date: null, time: null, people: 1 };
+  var seatMap = {}; // saat → gruptaki kişilerin saat ve indirimi
   // Tekrar planlama (Randevularım → "Tekrar planla"): ?tekrar=1&service=<id>
   // Hizmet önceden seçilir, tarih/saat BOŞ başlar (kullanıcı yeni tarihi seçer)
   var URLP = new URLSearchParams(location.search);
@@ -2738,6 +2752,39 @@ export const DETAIL_JS = `
     loadSlots();
   });
 
+  // ---- kişi sayısı: grup aynı anda sığmazsa kalanlar hemen ardından alınır
+  function peopleQ() { return state.people > 1 ? '&people=' + state.people : ''; }
+  var peopleEl = document.getElementById('people');
+  function setPeople(n) {
+    state.people = n;
+    var bs = peopleEl.querySelectorAll('.people-btn');
+    for (var i = 0; i < bs.length; i++) {
+      var on = Number(bs[i].getAttribute('data-n')) === n;
+      bs[i].classList.toggle('on', on);
+      bs[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  peopleEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.people-btn');
+    if (!b) return;
+    setPeople(Number(b.getAttribute('data-n')));
+    state.time = null;
+    updateSummary();
+    loadSlots();
+  });
+  // "2 kişi 14:00, 1 kişi 14:30"
+  function seatText(seats) {
+    var order = [], n = {};
+    seats.forEach(function (s) { if (!n[s.time]) { n[s.time] = 0; order.push(s.time); } n[s.time]++; });
+    return order.map(function (t) { return n[t] + ' kişi ' + t; }).join(', ');
+  }
+  function groupSummary(s) {
+    var seats = seatMap[state.time];
+    if (state.people < 2 || !seats) return null;
+    var total = seats.reduce(function (sum, x) { return sum + Math.round(s.price * (1 - x.discount / 100)); }, 0);
+    return ' <b>' + esc(seatText(seats)) + '</b>' + (typeof s.price === 'number' ? ' · toplam ' + esc(fmtPrice(total, s.currency)) : '');
+  }
+
   // ---- slotlar + "İlk uygun saat" hızlı seçimi
   var quickBtn = document.getElementById('quick-slot');
   var quickTime = null;
@@ -2774,6 +2821,7 @@ export const DETAIL_JS = `
     slotsEl.innerHTML = '<div class="slotload"><span class="spin dark"></span> Uygun saatler yükleniyor…</div>';
     var q = '/api/businesses/' + encodeURIComponent(P.slug) + '/slots?date=' + state.date + '&serviceId=' + encodeURIComponent(state.serviceId);
     if (state.staffId && state.staffId !== 'any') q += '&staffId=' + encodeURIComponent(state.staffId);
+    q += peopleQ();
     fetch(gwq(q), { headers: { accept: 'application/json' } })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
@@ -2794,17 +2842,20 @@ export const DETAIL_JS = `
   function renderSlots(slots) {
     if (!slots.length) {
       slotsEl.innerHTML = '<p class="hint">Bu tarihte saat aralığı bulunamadı — işletme kapalı olabilir, başka bir gün dene.</p>';
-      openWaitlist(true); // slot yok — bekleme listesi alternatifini göster
+      if (state.people < 2) openWaitlist(true); // slot yok — bekleme listesi alternatifini göster
       updateSummary();
       return;
     }
     slotsEl.innerHTML = '';
     var anyFree = false;
+    seatMap = {};
     slots.forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'slot';
       b.textContent = s.time;
+      b.setAttribute('data-time', s.time);
+      if (s.seats) seatMap[s.time] = s.seats;
       if (s.available && s.discount > 0) {
         var off = document.createElement('span');
         off.className = 'slot-off';
@@ -2833,9 +2884,9 @@ export const DETAIL_JS = `
     if (!anyFree) {
       var p = document.createElement('p');
       p.className = 'hint';
-      p.textContent = 'Bu günün tüm saatleri dolu — lütfen başka bir tarih seç.';
+      p.textContent = state.people > 1 ? 'Bu tarihte ' + state.people + ' kişiye birlikte yer yok. Başka bir tarih seç ya da kişi sayısını azalt.' : 'Bu günün tüm saatleri dolu — lütfen başka bir tarih seç.';
       slotsEl.appendChild(p);
-      openWaitlist(true); // tüm saatler dolu — bekleme listesi alternatifini göster
+      if (state.people < 2) openWaitlist(true); // tüm saatler dolu — bekleme listesi alternatifini göster
     }
     updateSummary();
   }
@@ -2847,7 +2898,7 @@ export const DETAIL_JS = `
     var stf = (state.staffId && state.staffId !== 'any') ? (staffById(state.staffId) || {}).name : '';
     var offBtn = slotsEl.querySelector('.slot[data-time="' + state.time + '"]');
     var off = offBtn ? Number(offBtn.getAttribute('data-off')) || 0 : 0;
-    sumEl.innerHTML = '<b>' + esc(s.name) + '</b>' + (stf ? ' · ' + esc(stf) : '') + ' · ' + esc(dp[2] + '.' + dp[1] + '.' + dp[0]) + ' <b>' + esc(state.time) + '</b>' + (typeof s.price === 'number' ? ' · ' + (off ? '<s>' + esc(fmtPrice(s.price, s.currency)) + '</s> ' + esc(fmtPrice(Math.round(s.price * (1 - off / 100)), s.currency)) + ' (%' + off + ' indirim)' : esc(fmtPrice(s.price, s.currency))) : '');
+    sumEl.innerHTML = '<b>' + esc(s.name) + '</b>' + (stf ? ' · ' + esc(stf) : '') + ' · ' + esc(dp[2] + '.' + dp[1] + '.' + dp[0]) + (groupSummary(s) || ' <b>' + esc(state.time) + '</b>' + (typeof s.price === 'number' ? ' · ' + (off ? '<s>' + esc(fmtPrice(s.price, s.currency)) + '</s> ' + esc(fmtPrice(Math.round(s.price * (1 - off / 100)), s.currency)) + ' (%' + off + ' indirim)' : esc(fmtPrice(s.price, s.currency))) : ''));
     sumEl.hidden = false;
   }
 
@@ -2902,6 +2953,7 @@ export const DETAIL_JS = `
         staffId: state.staffId || 'any',
         date: state.date,
         time: state.time,
+        people: state.people > 1 ? state.people : undefined,
         customerName: name,
         customerPhone: phone,
         customerEmail: '',
@@ -2933,13 +2985,16 @@ export const DETAIL_JS = `
     var sStaffRow = document.getElementById('s-staff-row');
     if (sStaffRow) {
       if (d.staffName) {
-        document.getElementById('s-staff').textContent = d.staffName;
+        document.getElementById('s-staff').textContent = Array.isArray(d.group)
+          ? d.group.map(function (g) { return g.staffName; }).filter(function (n, i, all) { return n && all.indexOf(n) === i; }).join(', ')
+          : d.staffName;
         sStaffRow.hidden = false;
       } else {
         sStaffRow.hidden = true;
       }
     }
-    $('#s-when').textContent = (d.date || '') + ' ' + (d.time || '');
+    var grp = Array.isArray(d.group) ? d.group : null;
+    $('#s-when').textContent = (d.date || '') + ' ' + (grp ? seatText(grp) : (d.time || ''));
     $('#s-name').textContent = d.customerName || '';
     $('#s-phone').textContent = d.customerPhone || '';
     if (typeof d.price === 'number') {
@@ -2947,7 +3002,7 @@ export const DETAIL_JS = `
       $('#s-price-row').hidden = false;
     }
     if (d.appointmentCode) {
-      $('#s-code').textContent = d.appointmentCode;
+      $('#s-code').textContent = grp ? grp.map(function (g) { return g.appointmentCode; }).join(', ') : d.appointmentCode;
       $('#s-code-row').hidden = false;
       // takvime ekle — randevu koduyla ICS indir (hatırlatıcı tercihi kapalıysa alarm'sız)
       var icsL = document.getElementById('s-ics-link');
@@ -2997,6 +3052,7 @@ export const DETAIL_JS = `
   // ---- yeni randevu — sihirbazi baştan başlat
   var again = document.getElementById('again-btn');
   if (again) again.addEventListener('click', function () {
+    setPeople(1);
     successEl.hidden = true;
     var barEl = document.getElementById('ws-bar');
     if (barEl) barEl.hidden = false;
