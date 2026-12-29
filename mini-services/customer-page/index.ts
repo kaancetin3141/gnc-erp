@@ -103,7 +103,7 @@ function normBiz(it: Json): Json {
     lng: typeof it.lng === 'number' && !isNaN(it.lng) ? it.lng : it.lng != null && !isNaN(Number(it.lng)) ? Number(it.lng) : null,
     workingHours: it.workingHours && typeof it.workingHours === 'object' ? it.workingHours : {},
     services: Array.isArray(it.services) ? it.services : [],
-    // değerlendirme özeti (ana sayfa kartındaki ★ rozeti)
+    // değerlendirme özeti (ana sayfa kartındaki rozeti)
     ratingAvg: typeof it.ratingAvg === 'number' ? it.ratingAvg : 0,
     ratingCount: typeof it.ratingCount === 'number' ? it.ratingCount : 0,
   };
@@ -477,7 +477,7 @@ Bun.serve({
       }
 
       // --- API: ICS takvim dosyası proxy'si (CRM /api/public/appointments/ics → same-origin)
-      // "📅 Takvime ekle" butonları bu ucu kullanır: ?code=XXXXXXXX (misafir) ya da
+      // "Takvime ekle" butonları bu ucu kullanır: ?code=XXXXXXXX (misafir) ya da
       // ?id=<appointmentId> + Authorization: Bearer (üye). Token varsa upstream'e
       // iletilir; gerçek istemci IP'si (x-forwarded-for) rate limit için taşınır.
       // text/calendar yanıtı olduğu gibi (Content-Disposition dahil) aktarılır;
@@ -567,7 +567,7 @@ Bun.serve({
         return htmlRes(page.body, page.status);
       }
 
-      // --- 🔗 siteye göm (widget) — işletmelerin kendi sitelerine eklediği
+      // --- siteye göm (widget) — işletmelerin kendi sitelerine eklediği
       // iframe kaynağı: /widget/:slug → detail sayfasının çerçevesiz hâli.
       // Aynı kamu randevu API'lerini kullanır (ek saldırı yüzeyi yok).
       const mWidget = path.match(/^\/widget\/([^/]+)$/);
@@ -620,6 +620,6 @@ function safeDecode(s: string): string {
 }
 
 console.log(
-  `🍉 GNC Randevu müşteri sitesi çalışıyor — http://localhost:${PORT}` +
+  `GNC Randevu müşteri sitesi çalışıyor — http://localhost:${PORT}` +
     (BASE_DOMAIN ? ` (alt alan adı modu: *.${BASE_DOMAIN})` : ' (alt alan adı kapalı — BASE_DOMAIN env tanımlı değil)')
 );

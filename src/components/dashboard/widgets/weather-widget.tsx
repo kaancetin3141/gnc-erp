@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Droplets, Wind, MapPin, RefreshCw } from 'lucide-react'
@@ -82,7 +83,7 @@ export function WeatherWidget({
         {/* Sıcaklık + durum */}
         <div className="flex items-center justify-between gap-3 mt-3">
           <div className="flex items-center gap-4">
-            <div className="text-5xl leading-none">{data.icon}</div>
+            <div className="text-5xl leading-none"><AppIcon name={data.icon} className="h-20 w-20" /></div>
             <div>
               <div className="text-4xl font-bold tracking-tight tabular-nums">{data.temp}°</div>
               <div className="text-xs text-white/80 mt-0.5">{data.condition}</div>
@@ -146,7 +147,7 @@ export function WeatherWidget({
                   {DAY_FMT.format(new Date(`${d.date}T12:00:00`))}
                 </span>
                 <span className="text-lg leading-none" aria-hidden>
-                  {d.icon}
+                  <AppIcon name={d.icon} className="h-9 w-9" />
                 </span>
                 <span className="text-[11px] tabular-nums whitespace-nowrap">
                   <span className="font-semibold">{d.max}°</span>{' '}

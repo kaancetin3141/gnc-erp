@@ -56,10 +56,10 @@ export function RejectDialog({
 
   function buildWaMessage(r: string) {
     return (
-      `Merhaba ${target!.customerName}, 🙏\n\n` +
-      `${formatDateTime(target!.date)} tarihli${target!.service?.name ? ` ${target!.service.name}` : ''} randevunuzu maalesef onaylayamıyoruz. 😔\n\n` +
+      `Merhaba ${target!.customerName},\n\n` +
+      `${formatDateTime(target!.date)} tarihli${target!.service?.name ? ` ${target!.service.name}` : ''} randevunuzu maalesef onaylayamıyoruz.\n\n` +
       (r ? `Sebep: ${r}\n\n` : '') +
-      `Uygun başka bir zaman için bize ulaşabilirsiniz. Anlayışınız için teşekkür ederiz! 💚`
+      `Uygun başka bir zaman için bize ulaşabilirsiniz. Anlayışınız için teşekkür ederiz!`
     )
   }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiDelete } from '@/lib/api-client'
@@ -264,7 +265,7 @@ export function FeedView() {
                     </div>
                     {p.campaignName && (
                       <Badge variant="outline" className="text-[10px]">
-                        🎯 {p.campaignName}
+                        <AppIcon name="hedef" line className="mr-1" />{p.campaignName}
                       </Badge>
                     )}
                   </div>

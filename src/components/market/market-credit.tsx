@@ -278,7 +278,7 @@ export function MarketCredit({ marketId }: { marketId: string }) {
                       {c.creditLimit != null && (
                         <span className={cn('text-[10px] px-1.5 py-0.5 rounded font-medium', overLimit ? 'bg-red-100 text-red-700 dark:bg-red-950/40' : nearLimit ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40' : 'bg-slate-100 text-slate-600 dark:bg-slate-900/50')}>
                           limit: {formatCurrency(c.creditLimit)}
-                          {overLimit && ' ⚠ aşıldı'}
+                          {overLimit && ' aşıldı'}
                         </span>
                       )}
                     </div>
@@ -504,7 +504,7 @@ function CustomerDetailSheet({ marketId, customerId, onClose, onEdit }: {
   const detailCustomer = detail as (CustomerDetail & { name?: string; phone?: string | null; note?: string | null; creditLimit?: number | null; isActive?: boolean; balance?: number }) | undefined
 
   const reminderText = detailCustomer
-    ? `Merhaba ${detailCustomer.name}, defterimize göre ${formatCurrency(detailCustomer.balance ?? 0)} borcunuz bulunmaktadır. Uygun olduğunda geçirebilirseniz memnun oluruz. Teşekkürler 🙏`
+    ? `Merhaba ${detailCustomer.name}, defterimize göre ${formatCurrency(detailCustomer.balance ?? 0)} borcunuz bulunmaktadır. Uygun olduğunda geçirebilirseniz memnun oluruz. Teşekkürler`
     : ''
 
   return (

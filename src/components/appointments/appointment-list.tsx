@@ -131,7 +131,7 @@ export function AppointmentList({ providerId }: { providerId: string }) {
       qc.invalidateQueries({ queryKey: ['appointment-list', providerId] })
       qc.invalidateQueries({ queryKey: ['appointment-appointments', providerId] })
       toast.success(`Durum: ${getStatusMeta(status).label}`)
-      // 🤖 OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
+      // OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
       if (status === 'onaylandi' && appt.status !== 'onaylandi') {
         void sendApprovalWhatsApp(appt)
       }

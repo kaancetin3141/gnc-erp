@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -155,7 +156,7 @@ export function AccountCredentialsDialog({ open, onOpenChange, platform }: Props
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <div className={`w-8 h-8 rounded-lg bg-gradient-to-br flex items-center justify-center ${def.gradient}`}>
-              <span className="text-white text-sm font-bold">{def.emoji}</span>
+              <span className="text-white text-sm font-bold"><AppIcon name={def.iconName} /></span>
             </div>
             {def.label} — Gerçek Hesap Bağla
           </DialogTitle>

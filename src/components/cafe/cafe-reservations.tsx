@@ -166,7 +166,7 @@ export function CafeReservations({ cafeId }: { cafeId: string }) {
   }
 
   const reminderText = (r: Reservation) =>
-    `Merhaba ${r.name}, ${new Date(r.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} ${new Date(r.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} tarihli ${r.partySize} kişilik rezervasyonunuz onaylanmıştır. ${r.table ? `Masanız: ${r.table.number}. ` : ''}Bekliyoruz! 🙏`
+    `Merhaba ${r.name}, ${new Date(r.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} ${new Date(r.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} tarihli ${r.partySize} kişilik rezervasyonunuz onaylanmıştır. ${r.table ? `Masanız: ${r.table.number}. ` : ''}Bekliyoruz!`
 
   return (
     <div className="space-y-4">

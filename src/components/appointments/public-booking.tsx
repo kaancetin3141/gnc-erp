@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
@@ -468,7 +469,7 @@ export function PublicBooking({ providerId, onExit }: PublicBookingProps) {
               'w-12 h-12 rounded-xl bg-gradient-to-br flex items-center justify-center text-2xl shrink-0',
               typeMeta.gradient,
             )}>
-              {typeMeta.emoji}
+              <AppIcon name={typeMeta.iconName} className="h-9 w-9" />
             </div>
           )}
           <div className="min-w-0 flex-1">

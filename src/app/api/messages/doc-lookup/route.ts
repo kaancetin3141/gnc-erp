@@ -5,7 +5,7 @@ import { getSession, requireAuth, ok, err } from '@/lib/api-utils'
 // ============================================================
 // MESAJ EKİ → BELGE ÇÖZÜMLEME (GET /api/messages/doc-lookup)
 // Sohbette gönderilen belge mesajları yalnızca METİN referansı olarak
-// tutulur ("📎 Fatura FAT-2026-005 — ..."). PDF dosyası DB'ye yazılmaz;
+// tutulur ("Fatura FAT-2026-005 — ..."). PDF dosyası DB'ye yazılmaz;
 // bu endpoint numaradan canlı çözümler ve önizleme URL'si döner.
 // Böylece mesaj tabanı şişmez (dosya sunucuda anlık üretilir).
 // ============================================================

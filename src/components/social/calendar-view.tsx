@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api-client'
@@ -312,7 +313,7 @@ export function CalendarView() {
                         ))}
                       </div>
                       {p.campaignName && (
-                        <Badge variant="outline" className="text-[9px]">🎯 {p.campaignName}</Badge>
+                        <Badge variant="outline" className="text-[9px]"><AppIcon name="hedef" line className="mr-1" />{p.campaignName}</Badge>
                       )}
                     </div>
                   ))}

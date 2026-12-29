@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Flame, Activity, Calendar } from 'lucide-react'
@@ -34,13 +35,13 @@ export function StreakWidget({ data }: { data?: StreakData }) {
           </div>
           {isHot && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 font-medium">
-              🔥 Ateşli!
+              <AppIcon name="alev" line className="mr-1" />Ateşli!
             </span>
           )}
         </div>
 
         <div className="flex items-end gap-2">
-          <div className="text-4xl leading-none">{data.days > 0 ? '🔥' : '💤'}</div>
+          <AppIcon name={data.days > 0 ? 'alev' : 'kumsaati'} className={data.days > 0 ? 'h-14 w-14' : 'h-14 w-14 opacity-60 grayscale'} />
           <div>
             <div className="text-3xl font-bold tabular-nums leading-none">{data.days}</div>
             <div className="text-xs text-muted-foreground mt-1">gün üst üste</div>
@@ -66,12 +67,12 @@ export function StreakWidget({ data }: { data?: StreakData }) {
 
         {data.days === 0 && (
           <p className="text-[11px] text-muted-foreground mt-3 pt-2 border-t">
-            Bugün bir aktivite ekleyerek seriyi başlat! 💪
+            Bugün bir aktivite ekleyerek seriyi başlat!
           </p>
         )}
         {data.days >= 7 && (
           <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-3 pt-2 border-t">
-            Harika gidiyorsun! Seriyi sürdür. ⚡
+            Harika gidiyorsun! Seriyi sürdür.
           </p>
         )}
       </CardContent>

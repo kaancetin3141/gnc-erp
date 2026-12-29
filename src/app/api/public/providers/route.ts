@@ -10,7 +10,7 @@ import type { WorkingHours } from '@/lib/appointment-utils'
 // Returns: [{ id, slug, name, type, address, city, photo, workingHours,
 //   services: [{ id, name, duration, price }], ratingAvg, ratingCount }]
 // Slug URL'de kullanılır (e.g. /?booking=provider&slug=sik-kuafor)
-// ratingAvg/ratingCount: ONAYLI değerlendirmelerden hesaplanır (ana sayfa kart ★)
+// ratingAvg/ratingCount: ONAYLI değerlendirmelerden hesaplanır (ana sayfa kart yıldızı)
 // ============================================================
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)

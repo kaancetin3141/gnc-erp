@@ -178,13 +178,13 @@ export function generateMockInboxMessage(platform: PlatformKey, handle: string) 
   const type = types[Math.floor(Math.random() * types.length)]
   const contents = [
     'Merhaba! Ürünleriniz hakkında bilgi alabilir miyim?',
-    'Harika bir paylaşım, teşekkürler! 👏',
+    'Harika bir paylaşım, teşekkürler!',
     'Fiyatlarınız nedir?',
     'Bu konuda daha fazla detay verir misiniz?',
-    'Çok beğendim, takipteyim! 🔔',
+    'Çok beğendim, takipteyim!',
     'Stokta var mı acaba?',
     'Kargo ne kadar sürede gelir?',
-    'Bu çok ilginç, paylaşacağım 🙌',
+    'Bu çok ilginç, paylaşacağım',
   ]
   const content = contents[Math.floor(Math.random() * contents.length)]
   const priorities: ('dusuk' | 'normal' | 'yuksek' | 'acil')[] = ['normal', 'normal', 'normal', 'yuksek', 'acil']

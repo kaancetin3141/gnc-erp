@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -81,7 +82,7 @@ export function CustomerTypeDialog({ open, onOpenChange, customer, onUpdated }: 
           <div className="rounded-lg border border-dashed bg-muted/30 p-2.5 text-xs flex items-center gap-2">
             <span className="text-muted-foreground">Mevcut tür:</span>
             <span className="font-medium">
-              {currentType.emoji} {currentType.label}
+              <span className="inline-flex items-center gap-1.5"><AppIcon name={currentType.iconName} line />{currentType.label}</span>
             </span>
           </div>
         )}
@@ -114,7 +115,7 @@ export function CustomerTypeDialog({ open, onOpenChange, customer, onUpdated }: 
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm">{t.emoji} {t.label}</span>
+                      <span className="font-medium text-sm">{t.label}</span>
                       {isCurrent && (
                         <span className="text-[10px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted">
                           mevcut

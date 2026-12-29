@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch } from '@/lib/api-client'
@@ -363,7 +364,7 @@ export function MarketPosScreen({ marketId }: { marketId: string }) {
       qc.invalidateQueries({ queryKey: ['market-credit-pos', marketId] })
       qc.invalidateQueries({ queryKey: ['loyalty-lookup'] })
       if (sale.earnedPoints > 0) {
-        toast.success(`Satış tamamlandı: ${sale.number} — ${sale.customerName} +${sale.earnedPoints} puan kazandı ⭐`)
+        toast.success(`Satış tamamlandı: ${sale.number} — ${sale.customerName} +${sale.earnedPoints} puan kazandı`)
       } else {
         toast.success(`Satış tamamlandı: ${sale.number}`)
       }
@@ -659,7 +660,7 @@ export function MarketPosScreen({ marketId }: { marketId: string }) {
                   <div className="text-[11px] rounded-md px-2 py-1.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/40">
                     {loyaltyMatch ? (
                       <span className="text-amber-700 dark:text-amber-400">
-                        ⭐ <b>{loyaltyMatch.name}</b> — mevcut puan: <b>{loyaltyMatch.points}</b>
+                        <AppIcon name="yildiz" line /><b>{loyaltyMatch.name}</b> — mevcut puan: <b>{loyaltyMatch.points}</b>
                         {willEarnPoints > 0 && <span className="text-muted-foreground"> · bu satıştan +{willEarnPoints} puan</span>}
                       </span>
                     ) : (
@@ -778,7 +779,7 @@ export function MarketPosScreen({ marketId }: { marketId: string }) {
                             <span className="text-muted-foreground">Limit</span>
                             <span className={cn('font-semibold tabular-nums', selectedCreditCustomer.balance + total > selectedCreditCustomer.creditLimit ? 'text-red-600' : 'text-emerald-600')}>
                               {formatCurrency(selectedCreditCustomer.creditLimit)}
-                              {selectedCreditCustomer.balance + total > selectedCreditCustomer.creditLimit && ' ⚠ aşılıyor'}
+                              {selectedCreditCustomer.balance + total > selectedCreditCustomer.creditLimit && ' aşılıyor'}
                             </span>
                           </div>
                         )}

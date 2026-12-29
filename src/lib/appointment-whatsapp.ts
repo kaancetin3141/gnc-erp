@@ -28,12 +28,12 @@ export function buildAppointmentApprovalMessage(a: ApprovalWhatsAppAppt): string
   const service = a.service?.name ?? 'randevu'
   const staff = a.staff?.name ? ` (${a.staff.name})` : ''
   return (
-    `Merhaba ${a.customerName}, 🎉\n\n` +
-    `${formatDateTime(a.date)} tarihli ${service}${staff} randevunuz ONAYLANDI. ✅\n\n` +
-    `⏰ Saat: ${new Date(a.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}\n` +
-    (a.service?.duration ? `⏳ Süre: ${a.service.duration} dakika\n` : '') +
-    (a.price ? `💰 Ücret: ${formatCurrency(a.price)}\n` : '') +
-    `\nGörüşmek üzere! 🙌`
+    `Merhaba ${a.customerName},\n\n` +
+    `${formatDateTime(a.date)} tarihli ${service}${staff} randevunuz ONAYLANDI.\n\n` +
+    `Saat: ${new Date(a.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}\n` +
+    (a.service?.duration ? `Süre: ${a.service.duration} dakika\n` : '') +
+    (a.price ? `Ücret: ${formatCurrency(a.price)}\n` : '') +
+    `\nGörüşmek üzere!`
   )
 }
 

@@ -32,42 +32,42 @@ export const SECTORS = [
   'Diğer',
 ] as const
 
-// Sektör (meslek grubu) → emoji — rapor kartları ve listelerde görsel
-// zenginlik için. Tanımsız sektörlerde varsayılan 🏢 kullanılır.
-export const SECTOR_EMOJI: Record<string, string> = {
-  'Sağlık': '🏥',
-  'Diş Sağlığı': '🦷',
-  'Güzellik & Bakım': '💅',
-  'Veteriner': '🐾',
-  'Restoran & Kafe': '🍽️',
-  'Perakende': '🛍️',
-  'E-Ticaret': '🛒',
-  'İnşaat & Gayrimenkul': '🏗️',
-  'Otomotiv': '🚗',
-  'Eğitim': '🎓',
-  'Teknoloji & Yazılım': '💻',
-  'Finans & Muhasebe': '📊',
-  'Sigorta': '🛡️',
-  'Hukuk': '⚖️',
-  'Danışmanlık': '🧠',
-  'Lojistik & Taşımacılık': '🚚',
-  'Üretim': '🏭',
-  'Tarım & Hayvancılık': '🌾',
-  'Turizm & Otelcilik': '🏨',
-  'Medya & Reklam': '📣',
-  'Fotoğraf & Video': '📸',
-  'Enerji': '⚡',
-  'Tekstil': '🧵',
-  'Mobilya & Dekorasyon': '🛋️',
-  'Çiçekçilik': '💐',
-  'Temizlik Hizmetleri': '🧹',
-  'Gıda & İçecek': '🍞',
-  'Spor & Fitness': '🏋️',
-  'Diğer': '🏢',
+// Sektör (meslek grubu) → simge adı (AppIcon) — rapor kartları ve listelerde görsel
+// zenginlik için. Tanımsız sektörlerde varsayılan kullanılır.
+export const SECTOR_ICON: Record<string, string> = {
+  'Sağlık': 'saglik',
+  'Diş Sağlığı': 'disci',
+  'Güzellik & Bakım': 'guzellik',
+  'Veteriner': 'pati',
+  'Restoran & Kafe': 'servis',
+  'Perakende': 'alisveris',
+  'E-Ticaret': 'sepet',
+  'İnşaat & Gayrimenkul': 'insaat',
+  'Otomotiv': 'araba',
+  'Eğitim': 'egitim',
+  'Teknoloji & Yazılım': 'bilgisayar',
+  'Finans & Muhasebe': 'grafik',
+  'Sigorta': 'kalkan',
+  'Hukuk': 'terazi',
+  'Danışmanlık': 'beyin',
+  'Lojistik & Taşımacılık': 'kamyon',
+  'Üretim': 'fabrika',
+  'Tarım & Hayvancılık': 'bugday',
+  'Turizm & Otelcilik': 'otel',
+  'Medya & Reklam': 'megafon',
+  'Fotoğraf & Video': 'kamera',
+  'Enerji': 'simsek',
+  'Tekstil': 'giyim',
+  'Mobilya & Dekorasyon': 'koltuk',
+  'Çiçekçilik': 'spa',
+  'Temizlik Hizmetleri': 'temizlik',
+  'Gıda & İçecek': 'ekmek',
+  'Spor & Fitness': 'spor',
+  'Diğer': 'bina',
 }
 
-export function sectorEmoji(sector: string | null | undefined): string {
-  return (sector && SECTOR_EMOJI[sector]) || '🏢'
+export function sectorIcon(sector: string | null | undefined): string {
+  return (sector && SECTOR_ICON[sector]) || 'bina'
 }
 
 export const CITIES = [

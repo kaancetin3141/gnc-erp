@@ -263,7 +263,7 @@ export function StaffTimeOffDialog({
                   disabled={saving}
                   onClick={handleAutoReassign}
                 >
-                  {saving ? 'Dağıtılıyor...' : '🔀 Randevuları Otomatik Dağıt'}
+                  {saving ? 'Dağıtılıyor...' : 'Randevuları Otomatik Dağıt'}
                 </Button>
               </div>
             )}

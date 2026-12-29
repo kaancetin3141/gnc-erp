@@ -886,7 +886,7 @@ export async function runRealisticSeed(): Promise<{ message: string; created: Re
       {
         name: 'Elif Yıldırım', rating: 5, daysAgo: 6, hour: 19, status: 'approved',
         comment: 'Saç kesimi harikaydı, Ahmet Usta tam istediğim gibi kesti. Randevu saatinde başladılar, hiç bekletmediler.',
-        reply: 'Teşekkürler Elif Hanım, yolunuz her zaman düşer! 😊',
+        reply: 'Teşekkürler Elif Hanım, yolunuz her zaman düşer!',
       },
       {
         name: 'Derya Aslan', rating: 5, daysAgo: 12, hour: 13, status: 'approved',

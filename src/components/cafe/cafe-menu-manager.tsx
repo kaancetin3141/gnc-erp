@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon, MENU_ICONS, resolveIconName } from '@/components/app-icon'
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
@@ -283,7 +284,7 @@ export function CafeMenuManager({ cafeId }: { cafeId: string }) {
                     )}
                   >
                     {c.icon ? (
-                      <span className="text-base leading-none">{c.icon}</span>
+                      <AppIcon name={resolveIconName(c.icon)} line className="h-4 w-4" />
                     ) : (
                       <Coffee className="w-4 h-4 text-muted-foreground" />
                     )}
@@ -438,15 +439,28 @@ export function CafeMenuManager({ cafeId }: { cafeId: string }) {
               />
             </div>
             <div>
-              <Label htmlFor="cat-icon">İkon (emoji, opsiyonel)</Label>
-              <Input
-                id="cat-icon"
-                value={catIcon}
-                onChange={(e) => setCatIcon(e.target.value)}
-                placeholder="☕"
-                className="mt-1"
-                maxLength={4}
-              />
+              <Label id="cat-icon-label">Simge (isteğe bağlı)</Label>
+              <div role="radiogroup" aria-labelledby="cat-icon-label" className="mt-1 grid grid-cols-5 gap-2">
+                {MENU_ICONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={catIcon === o.value}
+                    aria-label={o.label}
+                    title={o.label}
+                    onClick={() => setCatIcon(catIcon === o.value ? '' : o.value)}
+                    className={cn(
+                      'flex h-11 items-center justify-center rounded-lg border transition-colors',
+                      catIcon === o.value
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'border-border text-muted-foreground hover:bg-muted',
+                    )}
+                  >
+                    <AppIcon name={o.value} line className="h-5 w-5" />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>

@@ -103,7 +103,7 @@ export function DistributionCenter() {
     await deferredPrompt.prompt()
     const choice = await deferredPrompt.userChoice
     if (choice.outcome === 'accepted') {
-      toast.success('Uygulama kuruldu! 🎉')
+      toast.success('Uygulama kuruldu!')
     }
     setDeferredPrompt(null)
   }, [deferredPrompt])
@@ -119,7 +119,7 @@ export function DistributionCenter() {
       // Test bildirimi
       setTimeout(() => {
         new Notification('GNC CRM', {
-          body: 'Bildirimler başarıyla etkin! 🎉',
+          body: 'Bildirimler başarıyla etkin!',
           icon: '/icons/icon-192.png',
           badge: '/icons/icon-192-maskable.png',
         })
@@ -221,7 +221,7 @@ export function DistributionCenter() {
               <div className="font-medium text-sm">1. Uygulamayı Cihazına Kur</div>
               <p className="text-xs text-muted-foreground mt-1">
                 {installed
-                  ? '✅ Bu cihazda zaten kurulu. Tüm cihazlardan erişebilirsiniz.'
+                  ? 'Bu cihazda zaten kurulu. Tüm cihazlardan erişebilirsiniz.'
                   : platform === 'ios-safari'
                     ? 'Safari\'de alttaki Paylaş butonuna basın → "Ana Ekrana Ekle" → "Ekle" deyin.'
                     : deferredPrompt
@@ -255,7 +255,7 @@ export function DistributionCenter() {
               <div className="font-medium text-sm">2. Bildirimleri Etkinleştir</div>
               <p className="text-xs text-muted-foreground mt-1">
                 {pushPermission === 'granted'
-                  ? '✅ Bildirimler etkin. Yeni mesaj/görev/aidat geldiğinde anlık bildirim alacaksınız.'
+                  ? 'Bildirimler etkin. Yeni mesaj/görev/aidat geldiğinde anlık bildirim alacaksınız.'
                   : pushPermission === 'denied'
                     ? 'Tarayıcı ayarlarından bildirim iznini sıfırlamanız gerekiyor.'
                     : 'Yeni mesaj, görev ve aidat hatırlatmaları için anlık bildirim alın.'}

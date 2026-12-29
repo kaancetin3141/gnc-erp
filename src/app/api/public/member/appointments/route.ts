@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     .slice(0, 80)
 
   // Değerlendirme durumu: bu randevulara ait review var mı?
-  // (Randevularım ekranı "⭐ Değerlendir" butonunu yalnız
+  // (Randevularım ekranı "Değerlendir" butonunu yalnız
   // değerlendirilmemiş uygun randevularda gösterir)
   const reviewedIds = new Set(
     merged.length

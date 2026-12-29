@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
@@ -530,7 +531,7 @@ export function HrView() {
           </Card>
           {canManage && employees.length > 0 && (
             <p className="text-[11px] text-muted-foreground">
-              Hücre üzerindeki vardiyaların üzerine gelip ✕ ile silebilir ya da &quot;Vardiya Ekle&quot; ile yeni kayıt oluşturabilirsiniz.
+              Hücre üzerindeki vardiyaların üzerine gelip çarpı düğmesiyle silebilir ya da &quot;Vardiya Ekle&quot; ile yeni kayıt oluşturabilirsiniz.
             </p>
           )}
         </TabsContent>

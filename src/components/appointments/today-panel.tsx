@@ -8,6 +8,7 @@
 // · Tamamı client-side — görünen veriden hesaplanır, ek API yok
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -201,7 +202,7 @@ export function TodayPanelDialog({
                         {meta.label}
                       </Badge>
                       <a
-                        href={whatsappLink(a.customerPhone, `Merhaba ${a.customerName}, bugünkü randevunuzu hatırlatmak istedik. 📅`)}
+                        href={whatsappLink(a.customerPhone, `Merhaba ${a.customerName}, bugünkü randevunuzu hatırlatmak istedik.`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 p-1 hover:bg-emerald-200 dark:hover:bg-emerald-900 transition-colors shrink-0"
@@ -221,15 +222,15 @@ export function TodayPanelDialog({
             <div>
               <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
                 <Cake className="w-3.5 h-3.5 text-pink-600" />
-                Doğum Günü 🎉 ({todayBirthdays.length})
+                Doğum Günü <AppIcon name="eglence" line className="mr-1" />({todayBirthdays.length})
               </div>
               <ul className="space-y-1">
                 {todayBirthdays.map((b) => (
                   <li key={b.id} className="flex items-center gap-2 rounded-md border border-pink-200 bg-pink-50 dark:bg-pink-950/30 dark:border-pink-900/60 px-2.5 py-1.5">
-                    <span>🎂</span>
+                    <span><AppIcon name="pasta" line /></span>
                     <span className="text-xs font-medium flex-1 truncate">{b.name}</span>
                     <a
-                      href={whatsappLink(b.phone, `Merhaba ${b.name}, doğum gününüz kutlu olsun! 🎉`)}
+                      href={whatsappLink(b.phone, `Merhaba ${b.name}, doğum gününüz kutlu olsun!`)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 p-1 hover:bg-emerald-200 transition-colors"

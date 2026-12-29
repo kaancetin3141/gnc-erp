@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -8,7 +9,7 @@ import { useAppStore } from '@/store/app-store'
 import { cn } from '@/lib/utils'
 import { CURRENCIES, CURRENCY_RATES, COUNTRIES } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/lib/format'
-import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, isTenantSector, type TenantSector } from '@/lib/tenant-sector'
+import { SECTOR_OPTIONS, SECTOR_VIEWS, isTenantSector, type TenantSector } from '@/lib/tenant-sector'
 import type { SessionUser } from '@/types'
 
 import {
@@ -215,7 +216,7 @@ function CompanyTab() {
                         : 'border-border hover:border-slate-300 dark:hover:border-slate-600',
                     )}
                   >
-                    <span className="text-base leading-none">{opt.emoji}</span>
+                    <span className="text-base leading-none"><AppIcon name={opt.iconName} className="h-10 w-10" /></span>
                     <div className={cn(
                       'text-xs font-semibold mt-1',
                       selected ? 'text-emerald-800 dark:text-emerald-300' : 'text-foreground',
@@ -228,7 +229,7 @@ function CompanyTab() {
             </div>
             <div className="rounded-lg border bg-muted/40 px-3 py-2.5">
               <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5">
-                {SECTOR_META[sector].emoji} Açık modüller
+                Açık modüller
               </div>
               <div className="flex flex-wrap gap-1">
                 {SECTOR_VIEWS[sector].map((v) => (

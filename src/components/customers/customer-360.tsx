@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete, qk } from '@/lib/api-client'
@@ -665,7 +666,7 @@ function EditCustomerDialog({
                     <SelectItem key={t.value} value={t.value}>
                       <span className="inline-flex items-center gap-1.5">
                         <Icon className="w-3.5 h-3.5" />
-                        {t.emoji} {t.label}
+                        <span>{t.label}</span>
                       </span>
                     </SelectItem>
                   )
@@ -1143,20 +1144,20 @@ interface Attachment {
 }
 
 const FILE_ICONS: Record<string, string> = {
-  'image/': '🖼️',
-  'application/pdf': '📄',
-  'application/msword': '📝',
-  'application/vnd.openxmlformats-officedocument': '📝',
-  'application/vnd.ms-excel': '📊',
-  'application/zip': '🗜️',
-  'text/': '📃',
+  'image/': 'resim',
+  'application/pdf': 'belge',
+  'application/msword': 'belge',
+  'application/vnd.openxmlformats-officedocument': 'belge',
+  'application/vnd.ms-excel': 'tablo',
+  'application/zip': 'arsiv',
+  'text/': 'belge',
 }
 
 function getFileIcon(fileType: string): string {
   for (const [prefix, icon] of Object.entries(FILE_ICONS)) {
     if (fileType.startsWith(prefix)) return icon
   }
-  return '📎'
+  return 'atac'
 }
 
 function formatFileSize(bytes: number): string {
@@ -1290,7 +1291,7 @@ function FilesTab({ customerId }: { customerId: string }) {
             <Card key={att.id} className="hover:shadow-sm transition-shadow group">
               <CardContent className="p-3 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center text-xl shrink-0">
-                  {getFileIcon(att.fileType)}
+                  <AppIcon name={getFileIcon(att.fileType)} line />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate">{att.fileName}</div>

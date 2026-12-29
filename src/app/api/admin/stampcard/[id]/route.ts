@@ -127,7 +127,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     requiredStamps: required,
     rewardDescription: card.provider.stampCardSetting?.rewardDescription ?? null,
     message: rewardWon
-      ? `🎉 Ödül kazanıldı! ${card.member.name} artık "${card.provider.stampCardSetting?.rewardDescription ?? 'ödül'}" kazanmaya hak kazandı — kart sıfırlandı.`
+      ? `Ödül kazanıldı! ${card.member.name} artık "${card.provider.stampCardSetting?.rewardDescription ?? 'ödül'}" kazanmaya hak kazandı — kart sıfırlandı.`
       : action === 'redeem'
         ? `Ödül teslim edildi — kart sıfırlandı.`
         : action === 'reset'

@@ -6,6 +6,7 @@
 // - Scroll: kimlik bazlı akıllı kaydırma — kullanıcı yukarıdayken otomatik
 //   kaydırma yapılmaz, "↓ Yeni mesaj" pill butonu gösterilir.
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -172,9 +173,9 @@ function fmtDateLabel(dateStr: string): string {
 }
 
 // ─── Helper: mesaj içeriğinden belge eki çıkar ───────────────────
-// Format: "📎 Fatura FAT-2026-001 — Müşteri Adı — 1.234,56 TRY"
+// Format: "[Belge] Fatura FAT-2026-001 — Müşteri Adı — 1.234,56 TRY"
 function parseAttachment(content: string): { type: ChatDocumentType; number: string; rest: string } | null {
-  const match = /^📎\s*(Fatura|Sipariş|Proforma|Teklif)\s+([A-Za-z0-9çğıöşüÇĞİÖŞÜ._-]+)\s*—\s*([\s\S]*)$/.exec(content)
+  const match = /^(?:\[Belge\]|\u{1F4CE})\s*(Fatura|Sipariş|Proforma|Teklif)\s+([A-Za-z0-9çğıöşüÇĞİÖŞÜ._-]+)\s*—\s*([\s\S]*)$/u.exec(content)
   if (!match) return null
   return { type: match[1] as ChatDocumentType, number: match[2], rest: match[3].trim() }
 }
@@ -753,7 +754,7 @@ function ConversationPanel({
     scrollToBottom('smooth')
     sendMut.mutate({
       receiverId: otherUser.id,
-      content: `📎 ${doc.type} ${doc.number} — ${doc.customerName} — ${formatCurrency(doc.total, doc.currency)}`,
+      content: `[Belge] ${doc.type} ${doc.number} — ${doc.customerName} — ${formatCurrency(doc.total, doc.currency)}`,
       attachmentType: doc.type,
       attachmentId: doc.id,
       attachmentName: doc.number,
@@ -1026,16 +1027,16 @@ function ConversationPanel({
               <DropdownMenuLabel>Belge Gönder</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => { setDocPickerType('Fatura'); setDocPickerOpen(true) }}>
-                🧾 Fatura
+                <AppIcon name="fis" line className="mr-1" />Fatura
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setDocPickerType('Sipariş'); setDocPickerOpen(true) }}>
-                📦 Sipariş
+                <AppIcon name="koli" line className="mr-1" />Sipariş
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setDocPickerType('Proforma'); setDocPickerOpen(true) }}>
-                📄 Proforma
+                <AppIcon name="belge" line className="mr-1" />Proforma
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setDocPickerType('Teklif'); setDocPickerOpen(true) }}>
-                📋 Teklif
+                <AppIcon name="liste" line className="mr-1" />Teklif
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

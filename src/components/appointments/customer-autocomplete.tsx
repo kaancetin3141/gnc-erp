@@ -5,6 +5,7 @@
 // tek tıkla forma doldur. Yeni numara için de ipucu gösterir.
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api-client'
@@ -199,7 +200,7 @@ export function CustomerAutocomplete({
       )}
       {!picked && isPhoneTaken && (
         <div className="text-[11px] text-amber-700 dark:text-amber-400">
-          ⚠ Bu numara kayıtlı — yukarıdan müşteri seçin, bilgiler otomatik dolsun
+          <AppIcon name="uyari" line className="mr-1" />Bu numara kayıtlı — yukarıdan müşteri seçin, bilgiler otomatik dolsun
         </div>
       )}
     </div>

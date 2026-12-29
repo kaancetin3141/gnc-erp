@@ -171,7 +171,7 @@ export function InvoicesView() {
       await qc.invalidateQueries({ queryKey: ['invoices'] })
       toast.success(
         status === 'odendi'
-          ? `${inv.number} ödendi olarak işaretlendi 🎉`
+          ? `${inv.number} ödendi olarak işaretlendi`
           : `${inv.number} ödeme bekliyor durumuna alındı`,
       )
     } catch (e) {

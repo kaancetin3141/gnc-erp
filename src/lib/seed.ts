@@ -724,13 +724,13 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
 
   // 3 kategori + 12 menü kalemi (Türkçe gerçekçi)
   const kafeCatIcecek = await db.menuCategory.create({
-    data: { cafeId: sikKafe.id, name: 'İçecekler', icon: '☕', sortOrder: 0 },
+    data: { cafeId: sikKafe.id, name: 'İçecekler', icon: 'kahve', sortOrder: 0 },
   })
   const kafeCatAna = await db.menuCategory.create({
-    data: { cafeId: sikKafe.id, name: 'Ana Yemekler', icon: '🍽️', sortOrder: 1 },
+    data: { cafeId: sikKafe.id, name: 'Ana Yemekler', icon: 'servis', sortOrder: 1 },
   })
   const kafeCatTatli = await db.menuCategory.create({
-    data: { cafeId: sikKafe.id, name: 'Tatlılar', icon: '🍰', sortOrder: 2 },
+    data: { cafeId: sikKafe.id, name: 'Tatlılar', icon: 'tatli', sortOrder: 2 },
   })
 
   const kafeMenuItems = [
@@ -1558,16 +1558,16 @@ export async function runSeed(): Promise<{ success: boolean; message: string; co
 
   // Menü — kafe 1 için kategoriler ve ürünler
   const catBar = await db.menuCategory.create({
-    data: { cafeId: cafe1.id, name: 'Sıcak İçecekler', icon: '☕', sortOrder: 0 },
+    data: { cafeId: cafe1.id, name: 'Sıcak İçecekler', icon: 'kahve', sortOrder: 0 },
   })
   const catCold = await db.menuCategory.create({
-    data: { cafeId: cafe1.id, name: 'Soğuk İçecekler', icon: '🥤', sortOrder: 1 },
+    data: { cafeId: cafe1.id, name: 'Soğuk İçecekler', icon: 'soguk', sortOrder: 1 },
   })
   const catFood = await db.menuCategory.create({
-    data: { cafeId: cafe1.id, name: 'Ana Yemekler', icon: '🍽️', sortOrder: 2 },
+    data: { cafeId: cafe1.id, name: 'Ana Yemekler', icon: 'servis', sortOrder: 2 },
   })
   const catDessert = await db.menuCategory.create({
-    data: { cafeId: cafe1.id, name: 'Tatlılar', icon: '🍰', sortOrder: 3 },
+    data: { cafeId: cafe1.id, name: 'Tatlılar', icon: 'tatli', sortOrder: 3 },
   })
 
   const menuItems = [

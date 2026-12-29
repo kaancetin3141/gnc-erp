@@ -11,7 +11,7 @@ export const CUSTOMER_TYPES: {
   value: CustomerTypeKey
   label: string
   icon: typeof Coffee
-  emoji: string
+  iconName: string
   description: string
   color: string // badge renk sınıfları (Tailwind)
   dot: string // sol kenar çubuğu / nokta rengi
@@ -21,7 +21,7 @@ export const CUSTOMER_TYPES: {
     value: 'kafe',
     label: 'Kafe',
     icon: Coffee,
-    emoji: '☕',
+    iconName: 'kahve',
     description: 'Kafe/restaurant işletmesi',
     color: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-900/60',
     dot: 'bg-emerald-500',
@@ -31,7 +31,7 @@ export const CUSTOMER_TYPES: {
     value: 'dis_ticaret',
     label: 'Dış Ticaret',
     icon: Globe,
-    emoji: '🌐',
+    iconName: 'dunya',
     description: 'İhracat/ithalat firması',
     color: 'text-sky-700 bg-sky-50 border-sky-200 dark:text-sky-300 dark:bg-sky-950/40 dark:border-sky-900/60',
     dot: 'bg-sky-500',
@@ -41,7 +41,7 @@ export const CUSTOMER_TYPES: {
     value: 'musteri_hizmetleri',
     label: 'Müşteri Hizmetleri',
     icon: Headphones,
-    emoji: '🎧',
+    iconName: 'kulaklik',
     description: 'Servis/support şirketi',
     color: 'text-violet-700 bg-violet-50 border-violet-200 dark:text-violet-300 dark:bg-violet-950/40 dark:border-violet-900/60',
     dot: 'bg-violet-500',
@@ -51,7 +51,7 @@ export const CUSTOMER_TYPES: {
     value: 'musteri',
     label: 'Müşteri',
     icon: User,
-    emoji: '👤',
+    iconName: 'kisi',
     description: 'Standart müşteri',
     color: 'text-slate-700 bg-slate-100 border-slate-200 dark:text-slate-300 dark:bg-slate-800/40 dark:border-slate-700/60',
     dot: 'bg-slate-400',

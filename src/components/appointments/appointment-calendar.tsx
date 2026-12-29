@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
@@ -671,7 +672,7 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
       qc.invalidateQueries({ queryKey: ['appointment-appointments', providerId] })
       setDetailAppt(null)
       toast.success(`Durum: ${getStatusMeta(status).label}`)
-      // 🤖 OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
+      // OTOMATİK WHATSAPP: işletme sahibi onayladı → müşteriye onay mesajı hemen açılır
       if (status === 'onaylandi' && appt.status !== 'onaylandi') {
         void sendCalendarApprovalWhatsApp(appt)
       }
@@ -1043,7 +1044,7 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
                   )}
                   title={`${b.name} · ${b.appointmentCount} randevu`}
                 >
-                  <span>🎂</span>
+                  <span><AppIcon name="pasta" line /></span>
                   <span className="font-medium max-w-28 truncate">{b.name}</span>
                   <span className="opacity-75">
                     {b.isToday
@@ -1053,7 +1054,7 @@ export function AppointmentCalendar({ providerId, myStaffId }: CalendarProps) {
                   <a
                     href={whatsappLink(
                       b.phone,
-                      `Merhaba ${b.name}, doğum gününüz kutlu olsun! 🎉 Bu özel gününüzde sizi görmekten mutluluk duyarız.`,
+                      `Merhaba ${b.name}, doğum gününüz kutlu olsun! Bu özel gününüzde sizi görmekten mutluluk duyarız.`,
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1875,7 +1876,7 @@ function SlotRow({
                         isNow && 'ring-2 ring-emerald-500 ring-offset-1 ring-offset-background',
                       )}
                       title={[
-                        hasOverlap ? '⚠ Çakışma!' : null,
+                        hasOverlap ? 'Çakışma!' : null,
                         isNow ? 'Şu an devam ediyor' : null,
                         `${hhmm(ad)}–${hhmm(endMs)} (${durMin} dk)`,
                         appt.customerName,
@@ -1885,7 +1886,7 @@ function SlotRow({
                     >
                       <span className="flex items-baseline justify-between gap-1">
                         <span className="font-semibold text-[10px] truncate">
-                          {hasOverlap && <span className="mr-0.5">⚠</span>}
+                          {hasOverlap && <span className="mr-0.5"><AppIcon name="uyari" line /></span>}
                           {appt.customerName}
                         </span>
                         <span className="shrink-0 text-[8px] tabular-nums opacity-70">{timeLbl}</span>

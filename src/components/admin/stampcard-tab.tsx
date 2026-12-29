@@ -14,6 +14,7 @@
 // işletmeleri (provider.tenantId üzerinden)
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiPost } from '@/lib/api-client'
@@ -214,7 +215,7 @@ export function StampCardTab() {
                   <option value="">İşletme seçin…</option>
                   {providers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}{p.hasSetting ? (p.isActive ? ' ✓' : ' (pasif)') : ''}
+                      {p.name}{p.hasSetting ? (p.isActive ? '' : ' (pasif)') : ''}
                     </option>
                   ))}
                 </select>
@@ -390,7 +391,7 @@ export function StampCardTab() {
                       <TableCell>
                         {c.redeemedCount > 0 ? (
                           <Badge variant="outline" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                            🏆 {c.redeemedCount} kazandı
+                            <AppIcon name="kupa" line className="mr-1" />{c.redeemedCount} kazandı
                           </Badge>
                         ) : (
                           <span className="text-xs text-muted-foreground italic">—</span>

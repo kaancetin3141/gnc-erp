@@ -88,7 +88,7 @@ function classify(probe: ProbeResult): Diagnosis {
   if (probe.httpStatus === 200) {
     return {
       kind: 'ok',
-      headline: 'Token geçerli ✓',
+      headline: 'Token geçerli',
       explanation: 'Token gerçek bir kullanıcı (OAuth 2.0) token\'ı ve aktif çalışıyor.',
       recommendations: [
         'Token çalışıyor — yayın hatası alıyorsanız sebep büyük olasılıkla app seviyesi aylık kota (bkz. öneriler)',
@@ -236,7 +236,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
             paymentDiag.verifiedName = diagnosis.verifiedName
             paymentDiag.followerCount = diagnosis.followerCount
             paymentDiag.explanation =
-              `Token kimliği doğrulandı ✓ (@${diagnosis.verifiedHandle ?? account.handle}) — ama ` +
+              `Token kimliği doğrulandı (@${diagnosis.verifiedHandle ?? account.handle}) — ama ` +
               paymentDiag.explanation
             diagnosis = paymentDiag
           }

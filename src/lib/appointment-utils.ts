@@ -24,13 +24,13 @@ export function getStatusMeta(status: string) {
 
 export type ProviderType = 'berber' | 'kuafor' | 'disci' | 'guzellik' | 'spa' | 'dovme'
 
-export const PROVIDER_TYPES: { value: ProviderType; label: string; emoji: string; gradient: string }[] = [
-  { value: 'berber', label: 'Berber', emoji: '✂️', gradient: 'from-slate-500 to-slate-700' },
-  { value: 'kuafor', label: 'Kuaför', emoji: '💇', gradient: 'from-violet-500 to-purple-700' },
-  { value: 'disci', label: 'Dişçi', emoji: '🦷', gradient: 'from-teal-500 to-cyan-700' },
-  { value: 'guzellik', label: 'Güzellik Merkezi', emoji: '💅', gradient: 'from-pink-500 to-rose-700' },
-  { value: 'spa', label: 'SPA', emoji: '🧖', gradient: 'from-emerald-500 to-teal-700' },
-  { value: 'dovme', label: 'Dövme', emoji: '🎨', gradient: 'from-amber-500 to-orange-700' },
+export const PROVIDER_TYPES: { value: ProviderType; label: string; iconName: string; gradient: string }[] = [
+  { value: 'berber', label: 'Berber', iconName: 'kuafor', gradient: 'from-slate-500 to-slate-700' },
+  { value: 'kuafor', label: 'Kuaför', iconName: 'kuafor', gradient: 'from-violet-500 to-purple-700' },
+  { value: 'disci', label: 'Dişçi', iconName: 'disci', gradient: 'from-teal-500 to-cyan-700' },
+  { value: 'guzellik', label: 'Güzellik Merkezi', iconName: 'guzellik', gradient: 'from-pink-500 to-rose-700' },
+  { value: 'spa', label: 'SPA', iconName: 'spa', gradient: 'from-emerald-500 to-teal-700' },
+  { value: 'dovme', label: 'Dövme', iconName: 'dovme', gradient: 'from-amber-500 to-orange-700' },
 ]
 
 export function getProviderTypeMeta(type: string) {
