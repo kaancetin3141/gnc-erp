@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState } from 'react'
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/lib/api-client'
@@ -209,7 +210,7 @@ function SectorWelcomeBanner({
   sector, sectorMeta, data,
 }: {
   sector: string
-  sectorMeta: { label: string; emoji: string; gradient: string; shortLabel: string }
+  sectorMeta: { label: string; iconName: string; gradient: string; shortLabel: string }
   data: DashboardData
 }) {
   const { user, setView } = useAppStore()
@@ -274,7 +275,7 @@ function SectorWelcomeBanner({
             <span>{new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
             <span>·</span>
             <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-medium">
-              {sectorMeta.emoji} {sectorMeta.label}
+              <span className="inline-flex items-center gap-1.5"><AppIcon name={sectorMeta.iconName} line />{sectorMeta.label}</span>
             </span>
             {user?.role === 'superadmin' && (
               <span
@@ -286,7 +287,7 @@ function SectorWelcomeBanner({
             )}
           </div>
           <h2 className="text-2xl lg:text-3xl font-bold tracking-tight">
-            Merhaba, {user?.name.split(' ')[0]} 👋
+            Merhaba, {user?.name.split(' ')[0]} 
           </h2>
           <p className="text-sm text-slate-300 mt-1">
             {summary}

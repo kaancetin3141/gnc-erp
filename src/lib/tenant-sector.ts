@@ -14,7 +14,7 @@ export type TenantSector = 'crm' | 'cafe' | 'market' | 'site' | 'appointments'
 export const SECTOR_META: Record<TenantSector, {
   label: string
   shortLabel: string
-  emoji: string
+  iconName: string
   gradient: string // tailwind gradient classes
   accent: string // tailwind text color class
   badge: string
@@ -22,7 +22,7 @@ export const SECTOR_META: Record<TenantSector, {
   crm: {
     label: 'CRM & Satış',
     shortLabel: 'CRM',
-    emoji: '📊',
+    iconName: 'grafik',
     gradient: 'from-sky-500 to-blue-600',
     accent: 'text-sky-600',
     badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
@@ -30,7 +30,7 @@ export const SECTOR_META: Record<TenantSector, {
   cafe: {
     label: 'Kafe & Restoran',
     shortLabel: 'Kafe',
-    emoji: '☕',
+    iconName: 'kahve',
     gradient: 'from-amber-500 to-orange-600',
     accent: 'text-amber-600',
     badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
@@ -38,7 +38,7 @@ export const SECTOR_META: Record<TenantSector, {
   market: {
     label: 'Market & Bakkal',
     shortLabel: 'Market',
-    emoji: '🛒',
+    iconName: 'sepet',
     gradient: 'from-emerald-500 to-teal-600',
     accent: 'text-emerald-600',
     badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
@@ -46,7 +46,7 @@ export const SECTOR_META: Record<TenantSector, {
   site: {
     label: 'Site & Apartman Yönetimi',
     shortLabel: 'Site',
-    emoji: '🏠',
+    iconName: 'bina',
     gradient: 'from-violet-500 to-purple-600',
     accent: 'text-violet-600',
     badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300',
@@ -54,7 +54,7 @@ export const SECTOR_META: Record<TenantSector, {
   appointments: {
     label: 'Randevu & Hizmet',
     shortLabel: 'Randevu',
-    emoji: '💇',
+    iconName: 'kuafor',
     gradient: 'from-pink-500 to-rose-600',
     accent: 'text-pink-600',
     badge: 'bg-pink-100 text-pink-700 dark:bg-pink-950/40 dark:text-pink-300',
@@ -70,42 +70,42 @@ export const SECTOR_META: Record<TenantSector, {
 export const SECTOR_OPTIONS: {
   value: TenantSector
   label: string
-  emoji: string
+  iconName: string
   description: string
   examples: string
 }[] = [
   {
     value: 'crm',
     label: 'CRM & Satış',
-    emoji: '📊',
+    iconName: 'grafik',
     description: 'Müşteri takibi, teklif, fatura, sipariş ve satış hattı',
     examples: 'Ticaret, imalat, ajans, servis firması',
   },
   {
     value: 'cafe',
     label: 'Kafe & Restoran',
-    emoji: '☕',
+    iconName: 'kahve',
     description: 'Masa yönetimi, menü, adisyon, mutfak ve bar ekranı',
     examples: 'Kafe, restoran, pastane, büfe',
   },
   {
     value: 'market',
     label: 'Market & Bakkal',
-    emoji: '🛒',
+    iconName: 'sepet',
     description: 'Hızlı kasa, barkod okutma, raf ve stok yönetimi',
     examples: 'Market, bakkal, kuruyemişçi, kasap',
   },
   {
     value: 'site',
     label: 'Site Yönetimi',
-    emoji: '🏠',
+    iconName: 'bina',
     description: 'Aidat tahsilatı, daire/sakin takibi, duyuru ve şikayet',
     examples: 'Site, apartman, rezidans yönetimi',
   },
   {
     value: 'appointments',
     label: 'Berber & Kuaför',
-    emoji: '💈',
+    iconName: 'berber',
     description: 'Randevu defteri, usta-çırak takvimi, sadakat kartı',
     examples: 'Berber, kuaför, güzellik salonu, diş kliniği',
   },

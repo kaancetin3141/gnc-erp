@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useRef, useEffect } from 'react'
 import { useAppStore } from '@/store/app-store'
 import { apiPost } from '@/lib/api-client'
@@ -13,7 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import { SECTOR_OPTIONS, SECTOR_VIEWS, SECTOR_META, type TenantSector } from '@/lib/tenant-sector'
+import { SECTOR_OPTIONS, SECTOR_VIEWS, type TenantSector } from '@/lib/tenant-sector'
 import { DEMO_GROUPS, DEMO_PASSWORD } from '@/lib/demo-accounts'
 import type { SessionUser } from '@/types'
 
@@ -783,7 +784,7 @@ export function LoginScreen() {
                             }`}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="text-lg leading-none">{opt.emoji}</span>
+                              <span className="text-lg leading-none"><AppIcon name={opt.iconName} className="h-11 w-11" /></span>
                               {selected && <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
                             </div>
                             <div className={`text-[13px] font-semibold mt-1.5 ${selected ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}`}>
@@ -799,7 +800,7 @@ export function LoginScreen() {
                     {/* Seçilen sektöre göre açılacak modüller — canlı önizleme */}
                     <div className="rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 px-3 py-2.5">
                       <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5">
-                        {SECTOR_META[regSector].emoji} {SECTOR_OPTIONS.find((o) => o.value === regSector)?.label} olarak şu modüller açılacak:
+                        <span className="inline-flex items-center gap-1.5">{SECTOR_OPTIONS.find((o) => o.value === regSector)?.label}</span> olarak şu modüller açılacak:
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {SECTOR_VIEWS[regSector].map((v) => (

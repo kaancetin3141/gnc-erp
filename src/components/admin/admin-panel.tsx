@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo } from 'react'
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api-client'
@@ -109,7 +110,7 @@ const ROLE_TREE_GROUPS: {
   label: string
   icon: typeof Crown
   color: string
-  roles: { role: Role; emoji: string }[]
+  roles: { role: Role; iconName: string }[]
 }[] = [
   {
     id: 'yonetim',
@@ -117,9 +118,9 @@ const ROLE_TREE_GROUPS: {
     icon: Crown,
     color: 'text-amber-600',
     roles: [
-      { role: 'superadmin', emoji: '👑' },
-      { role: 'admin', emoji: '🛡️' },
-      { role: 'manager', emoji: '📋' },
+      { role: 'superadmin', iconName: 'tac' },
+      { role: 'admin', iconName: 'kalkan' },
+      { role: 'manager', iconName: 'liste' },
     ],
   },
   {
@@ -128,8 +129,8 @@ const ROLE_TREE_GROUPS: {
     icon: Briefcase,
     color: 'text-emerald-600',
     roles: [
-      { role: 'rep', emoji: '💼' },
-      { role: 'readonly', emoji: '👀' },
+      { role: 'rep', iconName: 'canta' },
+      { role: 'readonly', iconName: 'goz' },
     ],
   },
   {
@@ -138,7 +139,7 @@ const ROLE_TREE_GROUPS: {
     icon: Package,
     color: 'text-violet-600',
     roles: [
-      { role: 'stock', emoji: '📦' },
+      { role: 'stock', iconName: 'koli' },
     ],
   },
   {
@@ -147,9 +148,9 @@ const ROLE_TREE_GROUPS: {
     icon: Coffee,
     color: 'text-amber-600',
     roles: [
-      { role: 'kasa', emoji: '☕' },
-      { role: 'barmen', emoji: '🍹' },
-      { role: 'komi', emoji: '🍽️' },
+      { role: 'kasa', iconName: 'kahve' },
+      { role: 'barmen', iconName: 'kokteyl' },
+      { role: 'komi', iconName: 'servis' },
     ],
   },
   {
@@ -158,8 +159,8 @@ const ROLE_TREE_GROUPS: {
     icon: Store,
     color: 'text-emerald-600',
     roles: [
-      { role: 'kasiyer', emoji: '🧾' },
-      { role: 'depo_sorumlusu', emoji: '🏭' },
+      { role: 'kasiyer', iconName: 'fis' },
+      { role: 'depo_sorumlusu', iconName: 'fabrika' },
     ],
   },
 ]
@@ -262,7 +263,7 @@ function TreePanel({
                         key={r.role}
                         active={selection.kind === 'userRole' && selection.value === r.role}
                         onClick={() => onSelect({ kind: 'userRole', value: r.role })}
-                        icon={<span className="text-sm leading-none">{r.emoji}</span>}
+                        icon={<span className="text-sm leading-none"><AppIcon name={r.iconName} line /></span>}
                         label={ROLE_LABELS[r.role]}
                         count={overview?.userByRole[r.role] ?? 0}
                         tone="text-foreground"
@@ -657,7 +658,7 @@ function CustomerDetail({ customer, onOpen360, onChangeType }: {
           Tür Bilgisi
         </div>
         <p className="text-xs text-foreground/80">
-          <span className="font-medium">{meta.emoji} {meta.label}:</span> {meta.description}
+          <span className="font-medium"><span className="inline-flex items-center gap-1.5"><AppIcon name={meta.iconName} line />{meta.label}</span>:</span> {meta.description}
         </p>
         <p className="text-[11px] text-muted-foreground mt-1.5">
           Müşteri {formatRelative(customer.createdAt)} tarihinde eklendi.

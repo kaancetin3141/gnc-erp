@@ -6,6 +6,7 @@
 // 30 günlük erişim ve son gönderiler tek bakışta.
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api-client'
 import { useAppStore } from '@/store/app-store'
@@ -212,7 +213,7 @@ export function SocialMediaWidget() {
                       className="w-[18px] h-[18px] rounded-full bg-gradient-to-br text-white flex items-center justify-center text-[9px] font-bold ring-1 ring-background"
                       style={{ background: PLATFORMS[pl as PlatformKey]?.accent ?? '#64748b' }}
                     >
-                      {PLATFORMS[pl as PlatformKey]?.emoji ?? '•'}
+                      {PLATFORMS[pl as PlatformKey] ? <AppIcon name={PLATFORMS[pl as PlatformKey].iconName} /> : '•'}
                     </span>
                   ))}
                 </span>

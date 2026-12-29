@@ -3,6 +3,8 @@
 // GERÇEK interaktif harita — Leaflet + OpenStreetMap tile'ları (API anahtarsız).
 // next/dynamic { ssr: false } ile yüklenir; leaflet yalnızca tarayıcıda import edilir.
 
+import { AppIcon } from '@/components/app-icon'
+import { PIN_ICONS } from './pin-icons'
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -44,34 +46,34 @@ export interface OsmMapProps {
 }
 
 // ----------------------------------------------------------------------------
-// Kategori → ikon (emoji) + renk
+// Kategori → simge + renk
 // ----------------------------------------------------------------------------
 
-const CATEGORY_EMOJI: [RegExp, string][] = [
-  [/kafe|cafe/i, '☕'],
-  [/restoran/i, '🍽️'],
-  [/market/i, '🛒'],
-  [/kuaför|güzellik/i, '✂️'],
-  [/diş/i, '🦷'],
-  [/eczane/i, '💊'],
-  [/otomotiv/i, '🔧'],
-  [/benzinlik/i, '⛽'],
-  [/spor/i, '💪'],
-  [/hukuk|avukat/i, '⚖️'],
-  [/muhasebe/i, '🧾'],
-  [/otel/i, '🛏️'],
-  [/veteriner/i, '🐾'],
-  [/eğitim/i, '🎓'],
-  [/emlak/i, '🏠'],
-  [/butik/i, '👗'],
-  [/eğlence/i, '🎳'],
+const CATEGORY_ICON: [RegExp, string][] = [
+  [/kafe|cafe/i, 'kahve'],
+  [/restoran/i, 'servis'],
+  [/market/i, 'sepet'],
+  [/kuaför|güzellik/i, 'kuafor'],
+  [/diş/i, 'disci'],
+  [/eczane/i, 'ilac'],
+  [/otomotiv/i, 'anahtar'],
+  [/benzinlik/i, 'yakit'],
+  [/spor/i, 'spor'],
+  [/hukuk|avukat/i, 'terazi'],
+  [/muhasebe/i, 'fis'],
+  [/otel/i, 'otel'],
+  [/veteriner/i, 'pati'],
+  [/eğitim/i, 'egitim'],
+  [/emlak/i, 'ev'],
+  [/butik/i, 'giyim'],
+  [/eğlence/i, 'eglence'],
 ]
 
-function categoryEmoji(category: string): string {
-  for (const [re, emoji] of CATEGORY_EMOJI) {
-    if (re.test(category)) return emoji
+function categoryIcon(category: string): string {
+  for (const [re, name] of CATEGORY_ICON) {
+    if (re.test(category)) return name
   }
-  return '🏢'
+  return 'bina'
 }
 
 const COLOR = {
@@ -95,13 +97,13 @@ function pinHtml(r: MapsResult, state: { selected: boolean; hovered: boolean }):
     : state.selected
       ? COLOR.selected
       : COLOR.idle
-  const emoji = categoryEmoji(r.category)
+  const name = categoryIcon(r.category)
   const html = `
     <div class="osm-pin ${state.hovered ? 'osm-pin--hover' : ''}"
          style="background:${color}"
          role="img"
          aria-label="${r.name.replace(/"/g, '&quot;')}">
-      <span>${emoji}</span>
+      <span>${PIN_ICONS[name] ?? PIN_ICONS.bina}</span>
     </div>`
   return { html, color }
 }
@@ -138,19 +140,19 @@ function buildPopupEl(
     <div style="font-size:11px;color:#475569;line-height:1.4;">${esc(r.address || '')}</div>
     ${r.phone ? `
       <div style="font-size:11px;">
-        <a href="tel:${esc(r.phone.replace(/\s/g, ''))}" style="color:#059669;font-weight:500;">📞 ${esc(r.phone)}</a>
+        <a href="tel:${esc(r.phone.replace(/\s/g, ''))}" style="color:#059669;font-weight:500;">${PIN_ICONS.telefon} ${esc(r.phone)}</a>
       </div>` : ''}
     ${webHref ? `
       <div style="font-size:11px;">
-        <a href="${esc(webHref)}" target="_blank" rel="noreferrer" style="color:#0284c7;word-break:break-all;">🌐 ${esc(r.web!)}</a>
+        <a href="${esc(webHref)}" target="_blank" rel="noreferrer" style="color:#0284c7;word-break:break-all;">${PIN_ICONS.dunya} ${esc(r.web!)}</a>
       </div>` : ''}
     ${r.existsInCrm ? `
-      <div style="font-size:11px;color:#059669;font-weight:600;">✓ CRM'de kayıtlı</div>` : ''}
+      <div style="font-size:11px;color:#059669;font-weight:600;">${PIN_ICONS.onay} CRM'de kayıtlı</div>` : ''}
     <div style="padding-top:4px;">
       <button data-act="toggle" type="button" ${r.existsInCrm ? 'disabled' : ''}
         style="width:100%;font-size:12px;font-weight:600;padding:5px 8px;border-radius:8px;cursor:${r.existsInCrm ? 'not-allowed' : 'pointer'};border:1px solid ${r.existsInCrm ? '#d1d5db' : '#0f172a'};
         background:${selected ? '#0ea5e9' : '#0f172a'};color:#fff;opacity:${r.existsInCrm ? 0.5 : 1};">
-        ${r.existsInCrm ? "CRM'de var" : selected ? '✓ Seçili — çıkar' : "CRM'e Aktar (seç)"}
+        ${r.existsInCrm ? "CRM'de var" : selected ? 'Seçili — çıkar' : "CRM'e Aktar (seç)"}
       </button>
     </div>`
 
@@ -340,7 +342,7 @@ export function OsmMap({
         }),
         title: c.name,
       })
-      m.bindTooltip(`👤 ${c.name}`, { direction: 'top', offset: [0, -4] })
+      m.bindTooltip(`${c.name}`, { direction: 'top', offset: [0, -4] })
       m.bindPopup(
         `<div style="min-width:170px;">
           <div style="font-weight:600;font-size:13px;">${c.name}</div>
@@ -395,7 +397,7 @@ export function OsmMap({
         <div className="absolute inset-0 z-[400] flex items-center justify-center pointer-events-none">
           <div className="text-center max-w-xs px-4">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-white/85 dark:bg-slate-800/85 backdrop-blur-sm border border-border flex items-center justify-center mb-3 shadow-sm">
-              <span className="text-2xl">🗺️</span>
+              <span className="text-2xl"><AppIcon name="harita" line /></span>
             </div>
             <p className="text-sm font-medium text-muted-foreground">
               Arama yapınca sonuçlar gerçek haritada görünecek

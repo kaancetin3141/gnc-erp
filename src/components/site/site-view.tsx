@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
@@ -792,7 +793,7 @@ export function SiteView() {
                   </Select>
                 </div>
                 {newTotalPaid >= total - 0.01 && amount > 0 && (
-                  <p className="text-[11px] text-emerald-600">Bu ödeme ile borç tamamen kapanacak ✓</p>
+                  <p className="text-[11px] text-emerald-600">Bu ödeme ile borç tamamen kapanacak <AppIcon name="onay" line className="ml-0.5" /></p>
                 )}
               </div>
             )

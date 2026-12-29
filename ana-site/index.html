@@ -292,9 +292,10 @@ nav.scrolled{border-bottom-color:var(--border)}
 .urlbar .dots i:nth-child(3){background:var(--dot3)}
 .urlbar .url-text{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .p-head{display:flex; align-items:center; gap:14px}
-.p-emoji{
-  width:56px; height:56px; border-radius:16px; display:grid; place-items:center;
-  font-size:27px; flex:none; background:var(--bg2); border:1px solid var(--border);
+.p-icon img,.s-icon img{width:100%; height:100%; object-fit:contain}
+.p-icon{
+  width:68px; height:68px; padding:5px; border-radius:16px; display:grid; place-items:center;
+  flex:none; background:var(--bg2); border:1px solid var(--border);
 }
 .p-meta{min-width:0; flex:1}
 .p-title{font-size:19px; font-weight:700; letter-spacing:-.015em; color:var(--heading)}
@@ -309,8 +310,8 @@ nav.scrolled{border-bottom-color:var(--border)}
 .p-feats{list-style:none; padding:16px 0 0; display:flex; flex-direction:column; gap:8px}
 .p-feats li{font-size:13.5px; color:var(--muted); display:flex; gap:10px; align-items:flex-start; line-height:1.45}
 .p-feats li::before{
-  content:'✓'; color:var(--accent); font-weight:700; font-size:12.5px;
-  flex:none; margin-top:1.5px;
+  content:''; width:6px; height:11px; border:solid var(--accent); border-width:0 2px 2px 0;
+  transform:rotate(45deg); flex:none; margin:2px 3px 0 3px;
 }
 .p-tech{display:flex; flex-wrap:wrap; gap:7px; padding-top:18px}
 .p-tech span{
@@ -338,8 +339,8 @@ nav.scrolled{border-bottom-color:var(--border)}
 }
 .s-card:hover{transform:translateY(-5px); box-shadow:var(--shadow); border-color:var(--border2)}
 .s-icon{
-  width:54px; height:54px; border-radius:16px; display:grid; place-items:center;
-  font-size:25px; margin-bottom:18px;
+  width:76px; height:76px; padding:6px; border-radius:20px; display:grid; place-items:center;
+  margin-bottom:18px;
   background:var(--live-bg);
 }
 .s-card h3{font-size:17.5px; font-weight:700; margin-bottom:9px; letter-spacing:-.01em; color:var(--heading)}
@@ -505,7 +506,7 @@ footer{
         </aside>
         <div class="sc-main">
           <div class="sc-hello">
-            <b>Günaydın, Şık Kuaför 👋</b>
+            <b>Günaydın, Şık Kuaför</b>
             <span>Bugün 3 randevunuz, 1 onay bekleyen talebiniz var</span>
           </div>
           <div class="sc-stats">
@@ -559,7 +560,7 @@ footer{
     <article class="p-card reveal">
       <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span class="url-text">crm.gncinc.online</span></div>
       <div class="p-head">
-        <span class="p-emoji" aria-hidden="true">📊</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/grafik.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">GNC ERP &amp; CRM</div>
           <span class="p-badge live">Canlıda</span>
@@ -582,7 +583,7 @@ footer{
     <article class="p-card reveal">
       <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span class="url-text">randevu.gncinc.online</span></div>
       <div class="p-head">
-        <span class="p-emoji" aria-hidden="true">🗓️</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/takvim.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">Müşteri Randevu Sistemi</div>
           <span class="p-badge live">Canlıda</span>
@@ -604,7 +605,7 @@ footer{
     <article class="p-card reveal">
       <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span class="url-text">fruitstorm.gncinc.online</span></div>
       <div class="p-head">
-        <span class="p-emoji" aria-hidden="true">🍓</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/cilek.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">Fruit Storm</div>
           <span class="p-badge live">Canlıda</span>
@@ -617,7 +618,7 @@ footer{
         <li>Kurulum gerektirmez, anında oyna</li>
       </ul>
       <div class="p-tech"><span>Next.js 16</span><span>Canvas</span><span>Prisma</span></div>
-      <div class="p-foot"><a class="p-cta open" href="https://fruitstorm.gncinc.online" target="_blank" rel="noreferrer">▶ Oyuna Başla
+      <div class="p-foot"><a class="p-cta open" href="https://fruitstorm.gncinc.online" target="_blank" rel="noreferrer">Oyuna Başla
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z"/></svg>
       </a></div>
     </article>
@@ -626,7 +627,7 @@ footer{
     <article class="p-card reveal">
       <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span class="url-text">kaloriai.gncinc.online</span></div>
       <div class="p-head">
-        <span class="p-emoji" aria-hidden="true">🥗</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/salata.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">Kalori AI</div>
           <span class="p-badge soon">Yakında</span>
@@ -639,14 +640,14 @@ footer{
         <li>Kişisel hedefler ve haftalık raporlar</li>
       </ul>
       <div class="p-tech"><span>Next.js 16</span><span>Prisma</span><span>AI</span></div>
-      <div class="p-foot"><span class="p-cta wait">🚧 Yayına Hazırlanıyor</span></div>
+      <div class="p-foot"><span class="p-cta wait">Yayına Hazırlanıyor</span></div>
     </article>
 
     <!-- Cubiq (cubiq.gncinc.online, port 3006 — GitHub: kaancetin3141/cubiq) -->
     <article class="p-card reveal">
       <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span class="url-text">cubiq.gncinc.online</span></div>
       <div class="p-head">
-        <span class="p-emoji" aria-hidden="true">🧩</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/bloklar.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">Cubiq</div>
           <span class="p-badge live">Canlıda</span>
@@ -660,21 +661,21 @@ footer{
         <li>Dokunmatik, fare ve klavye desteği</li>
       </ul>
       <div class="p-tech"><span>Vanilla JS</span><span>Canvas</span><span>PWA</span><span>Sıfır bağımlılık</span></div>
-      <div class="p-foot"><a class="p-cta open" href="https://cubiq.gncinc.online" target="_blank" rel="noreferrer">▶ Oyuna Başla
+      <div class="p-foot"><a class="p-cta open" href="https://cubiq.gncinc.online" target="_blank" rel="noreferrer">Oyuna Başla
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z"/></svg>
       </a></div>
     </article>
 
     <article class="p-card reveal">
       <div class="p-head" style="padding-top:2px">
-        <span class="p-emoji" aria-hidden="true">➕</span>
+        <span class="p-icon" aria-hidden="true"><img src="3b/dunya.webp" alt="" width="256" height="256" loading="lazy"></span>
         <div class="p-meta">
           <div class="p-title">Sıradaki Proje?</div>
           <span class="p-badge planned">Planlandı</span>
         </div>
       </div>
       <p class="p-desc" style="padding-top:16px">Geliştirme masasında yeni fikirler var. Yeni projeler yayına girdiğinde burada ve kendi alt alan adında listelenecek.</p>
-      <div class="p-foot" style="padding-top:26px"><span class="p-cta wait">💡 Fikir Aşaması</span></div>
+      <div class="p-foot" style="padding-top:26px"><span class="p-cta wait">Fikir Aşaması</span></div>
     </article>
   </div>
 </section>
@@ -689,22 +690,22 @@ footer{
     </div>
     <div class="s-grid">
       <div class="s-card reveal">
-        <div class="s-icon" aria-hidden="true">🌐</div>
+        <div class="s-icon" aria-hidden="true"><img src="3b/dunya.webp" alt="" width="256" height="256" loading="lazy"></div>
         <h3>Web Siteleri</h3>
         <p>Kurumsal siteler, portfolyolar ve tanıtım sayfaları. Hızlı, mobil uyumlu ve SEO dostu.</p>
       </div>
       <div class="s-card reveal">
-        <div class="s-icon" aria-hidden="true">📈</div>
+        <div class="s-icon" aria-hidden="true"><img src="3b/grafik.webp" alt="" width="256" height="256" loading="lazy"></div>
         <h3>Yönetim Panelleri</h3>
         <p>CRM, randevu, stok ve raporlama sistemleri. İşletmenizin tüm akışı tek ekranda.</p>
       </div>
       <div class="s-card reveal">
-        <div class="s-icon" aria-hidden="true">🎮</div>
+        <div class="s-icon" aria-hidden="true"><img src="3b/oyunkolu.webp" alt="" width="256" height="256" loading="lazy"></div>
         <h3>Oyun &amp; Etkileşim</h3>
         <p>Tarayıcı oyunları, animasyonlar ve interaktif deneyimler. Eğlence her yerde.</p>
       </div>
       <div class="s-card reveal">
-        <div class="s-icon" aria-hidden="true">🛠️</div>
+        <div class="s-icon" aria-hidden="true"><img src="3b/sunucu.webp" alt="" width="256" height="256" loading="lazy"></div>
         <h3>Bakım &amp; Barındırma</h3>
         <p>Sunucu kurulumu, SSL, yedekleme ve sürekli güncelleme. Siz işinize bakın.</p>
       </div>
@@ -718,7 +719,7 @@ footer{
     <h2>Bir fikrin mi var?</h2>
     <p>Web sitesi, yönetim paneli ya da herhangi bir proje fikri — konuşalım, birlikte hayata geçirelim.</p>
     <div class="c-actions">
-      <a class="btn-primary" href="mailto:info@gncinc.online">✉️ info@gncinc.online</a>
+      <a class="btn-primary" href="mailto:info@gncinc.online">info@gncinc.online</a>
       <a class="btn-ghost" href="https://github.com/kaancetin3141" target="_blank" rel="noreferrer">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.34.95.1-.74.4-1.25.72-1.53-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.1 11.1 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.04.77 2.1v3.12c0 .3.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
         GitHub
@@ -840,11 +841,20 @@ if ('IntersectionObserver' in window) {
       /* Oyun kartlarında buton metni farklı olsun (subdomain/başlıktan algıla) */
       var isGame = /oyun|storm|patlat|cubiq|blok/i.test((p.subdomain || '') + ' ' + (p.title || ''));
       return '<a class="p-cta open" href="' + esc(p.url) + '" target="_blank" rel="noreferrer">' +
-        (isGame ? '▶ Oyuna Başla' : 'Projeyi Aç') +
+        (isGame ? 'Oyuna Başla' : 'Projeyi Aç') +
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7m0 0H8m9 0v9"/></svg></a>';
     }
-    if(p.status === 'soon'){ return '<span class="p-cta wait">🚧 Yayına Hazırlanıyor</span>'; }
-    return '<span class="p-cta wait">💡 Fikir Aşaması</span>';
+    if(p.status === 'soon'){ return '<span class="p-cta wait">Yayına Hazırlanıyor</span>'; }
+    return '<span class="p-cta wait">Fikir Aşaması</span>';
+  }
+
+  /* CRM'den gelen proje kartının görseli: alt alan adı ya da başlıktan seçilir */
+  function cardArt(p){
+    var t = ((p.subdomain || '') + ' ' + (p.title || '')).toLowerCase();
+    var map = [[/randevu/, 'takvim'], [/fruit/, 'cilek'], [/kalori/, 'salata'], [/cubiq|grid|blok/, 'bloklar'], [/oyun/, 'oyunkolu'],
+      [/crm|erp/, 'grafik'], [/market|kafe|berber/, 'dukkan']];
+    for(var i = 0; i < map.length; i++){ if(map[i][0].test(t)) return map[i][1]; }
+    return 'dunya';
   }
 
   function cardHtml(p){
@@ -854,7 +864,7 @@ if ('IntersectionObserver' in window) {
     return '<article class="p-card reveal in">' +
       '<div class="urlbar"><span class="dots"><i></i><i></i><i></i></span>' +
       '<span class="url-text">' + sub + '</span></div>' +
-      '<div class="p-head"><span class="p-emoji">' + esc(p.emoji || '🚀') + '</span>' +
+      '<div class="p-head"><span class="p-icon" aria-hidden="true"><img src="3b/' + cardArt(p) + '.webp" alt="" width="256" height="256" loading="lazy"></span>' +
       '<div class="p-meta"><div class="p-title">' + esc(p.title) + '</div>' +
       '<span class="p-badge ' + badgeCls(p.status) + '">' + badgeText(p.status) + '</span></div></div>' +
       '<p class="p-desc">' + esc(p.description) + '</p>' +

@@ -142,14 +142,14 @@ export function buildInvoiceDocMessage(input: {
     '',
     `${number} numaralı faturamızı iletiyoruz.`,
     '',
-    '🧾 Fatura Özeti:',
+    'Fatura Özeti:',
     `• Genel Toplam: ${amountStr}`,
     dueStr ? `• Vade Tarihi: ${dueStr}` : '',
   ]
 
   if (shareUrl) {
     lines.push('')
-    lines.push(`📄 Faturayı online görüntülemek için: ${shareUrl}`)
+    lines.push(`Faturayı online görüntülemek için: ${shareUrl}`)
   }
 
   lines.push('')

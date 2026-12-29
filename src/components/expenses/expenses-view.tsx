@@ -17,9 +17,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { formatCurrency, formatDate, toCSV, downloadFile } from '@/lib/format'
-import { Plus, Pencil, Trash2, Download, TrendingDown, Receipt, Building2, Zap, Users, Megaphone, Shield, FileText, Package, Wallet, Search } from 'lucide-react'
+import { Plus, Pencil, Trash2, Download, TrendingDown, Receipt, Building2, Zap, Users, Megaphone, Shield, FileText, Package, Wallet, Search, ScrollText } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { CashTab } from '@/components/cash/cash-tab'
+import { ChequesTab } from '@/components/cash/cheques-tab'
 
 interface Expense {
   id: string
@@ -178,6 +179,7 @@ export function ExpensesView() {
         <TabsList className="max-w-md">
           <TabsTrigger value="expenses" className="text-xs"><Receipt className="w-3.5 h-3.5 mr-1" /> Giderler</TabsTrigger>
           <TabsTrigger value="cash" className="text-xs"><Wallet className="w-3.5 h-3.5 mr-1" /> Kasa & Banka</TabsTrigger>
+          <TabsTrigger value="cheques" className="text-xs"><ScrollText className="w-3.5 h-3.5 mr-1" /> Çek & Senet</TabsTrigger>
         </TabsList>
 
         <TabsContent value="expenses" className="space-y-5 mt-3">
@@ -302,7 +304,7 @@ export function ExpensesView() {
                           <Badge variant="outline" className={cn('text-[10px]', cat?.color ?? '')}>
                             {cat?.label ?? e.category}
                           </Badge>
-                          {e.recurring && <span className="ml-1 text-[10px] text-muted-foreground">↻ {e.recurring}</span>}
+                          {e.recurring && <span className="ml-1 text-[10px] text-muted-foreground">{e.recurring === 'monthly' ? 'aylık' : e.recurring === 'weekly' ? 'haftalık' : e.recurring === 'yearly' ? 'yıllık' : e.recurring}</span>}
                         </TableCell>
                         <TableCell className="max-w-[200px] truncate">{e.description}</TableCell>
                         <TableCell className="text-muted-foreground">{e.vendor ?? '—'}</TableCell>
@@ -339,6 +341,10 @@ export function ExpensesView() {
         {/* Kasa & Banka */}
         <TabsContent value="cash" className="mt-3">
           <CashTab />
+        </TabsContent>
+
+        <TabsContent value="cheques" className="mt-3">
+          <ChequesTab />
         </TabsContent>
       </Tabs>
 

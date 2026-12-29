@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon, resolveIconName } from '@/components/app-icon'
 import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/lib/api-client'
@@ -425,7 +426,7 @@ export function CafeOrderScreen({ cafeId }: { cafeId: string }) {
                       return (
                         <div key={cat.id}>
                           <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground mb-2 px-1">
-                            {cat.icon ? <span>{cat.icon}</span> : <Coffee className="w-3.5 h-3.5" />}
+                            {cat.icon ? <AppIcon name={resolveIconName(cat.icon)} line className="w-3.5 h-3.5" /> : <Coffee className="w-3.5 h-3.5" />}
                             {cat.name}
                             <Badge variant="outline" className="text-[10px] h-4">{items.length}</Badge>
                           </div>

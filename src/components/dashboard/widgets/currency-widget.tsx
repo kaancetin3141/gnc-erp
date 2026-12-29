@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TrendingUp, TrendingDown } from 'lucide-react'
@@ -7,11 +8,7 @@ import { cn } from '@/lib/utils'
 import type { CurrencyData } from './types'
 import { LiveBadge } from './live-badge'
 
-const FLAGS: Record<string, string> = {
-  USD: '🇺🇸',
-  EUR: '🇪🇺',
-  GBP: '🇬🇧',
-}
+const SYMBOLS: Record<string, string> = { USD: '$', EUR: '€', GBP: '£' }
 
 function sourceLabel(source: CurrencyData['source']): string {
   switch (source) {
@@ -49,7 +46,7 @@ export function CurrencyWidget({ data }: { data?: CurrencyData }) {
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-            <span className="text-base">💱</span>
+            <span className="text-base"><AppIcon name="para" line /></span>
             Döviz Kurları
           </span>
           <LiveBadge live={live} />
@@ -62,7 +59,7 @@ export function CurrencyWidget({ data }: { data?: CurrencyData }) {
             className="flex items-center justify-between p-2 rounded-lg hover:bg-muted/40 transition-colors"
           >
             <div className="flex items-center gap-2">
-              <span className="text-lg leading-none">{FLAGS[c.code]}</span>
+              <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{SYMBOLS[c.code]}</span>
               <div>
                 <div className="text-sm font-semibold">{c.code}/TRY</div>
                 <div className="text-[10px] text-muted-foreground tabular-nums">

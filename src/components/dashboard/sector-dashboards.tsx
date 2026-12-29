@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -635,7 +636,7 @@ export function SiteDashboard({ data }: { data: SiteDashboardData }) {
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 capitalize">
                         {a.type}
                       </Badge>
-                      {a.isPinned && <span className="text-amber-600">📌 Sabit</span>}
+                      {a.isPinned && <span className="text-amber-600"><AppIcon name="raptiye" line className="mr-1" />Sabit</span>}
                       <span>·</span>
                       <span>{formatRelative(a.publishDate)}</span>
                     </div>

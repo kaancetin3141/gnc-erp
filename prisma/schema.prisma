@@ -70,6 +70,7 @@ model Tenant {
   hrLeaveRequests     HrLeaveRequest[]
   hrShifts            HrShift[]
   tickets             Ticket[]
+  cheques             Cheque[]
 }
 
 // Tenant bazlı ayarlar (key-value) — otomasyon threshold, enabled flag vb.
@@ -220,6 +221,7 @@ model Customer {
   exportDocs       ExportDoc[]
   tickets          Ticket[]
   whatsappMessages WhatsAppMessage[]
+  cheques Cheque[]
 }
 
 // ============================================================
@@ -584,6 +586,7 @@ model Invoice {
 
   lines      InvoiceLine[]
   fromQuotes Quote[]       @relation("QuoteInvoice")
+  cheques    Cheque[]
 }
 
 model InvoiceLine {
@@ -1953,6 +1956,34 @@ model MemberPackageUsage {
 // KASA & BANKA — hesaplar ve hareketler
 // (rakip analizi: Site BYS "kasa-banka" modülü)
 // ============================================================
+// Çek ve senetler — durum geçişleri ve kasa etkisi lib/cheques.ts'te
+model Cheque {
+  id         String    @id @default(cuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  direction  String // alinan | verilen
+  kind       String    @default("cek") // cek | senet
+  number     String
+  bank       String?
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  invoiceId  String? // hangi faturaya karşılık alındı
+  invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  party      String // kimden alındı / kime verildi
+  amount     Float
+  currency   String    @default("TRY")
+  issueDate  DateTime  @default(now())
+  dueDate    DateTime
+  status     String // alinan: portfoyde | bankada | tahsil | ciro | karsiliksiz | iade — verilen: bekliyor | odendi | karsiliksiz | iade
+  endorsedTo String? // ciro edildiyse kime
+  note       String?
+  settledAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([tenantId, status, dueDate])
+}
+
 model CashAccount {
   id             String   @id @default(cuid())
   tenantId       String

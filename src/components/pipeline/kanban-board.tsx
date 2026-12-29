@@ -1485,7 +1485,7 @@ export function KanbanBoard() {
           id: dealId,
           body: { stage: 'kazanıldı', probability: 100 },
         })
-        toast.success('Fırsat kazanıldı olarak işaretlendi 🎉')
+        toast.success('Fırsat kazanıldı olarak işaretlendi')
         // KAZANDI→FATURA ZİNCİRİ: değeri olan fırsat için taslak fatura teklif et
         if (canInvoice && deal.customerId && deal.value > 0) {
           setPendingWonDeal(deal)

@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiDelete } from '@/lib/api-client'
@@ -532,7 +533,7 @@ function ConnectDialog({ open, onOpenChange, onConnect, isPending, defaultPlatfo
               <SelectContent>
                 {PLATFORM_LIST.map((p) => (
                   <SelectItem key={p.key} value={p.key}>
-                    {p.emoji} {p.label}
+                    <span className="inline-flex items-center gap-1.5"><AppIcon name={p.iconName} line />{p.label}</span>
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPatch } from '@/lib/api-client'
@@ -159,7 +160,7 @@ export function AppointmentsView() {
         apiPatch(`/api/appointments/providers/${providerId}/appointments/${a.id}`, { status: 'onaylandi' }),
       ))
       qc.invalidateQueries({ queryKey: ['appointments'] })
-      // 🤖 OTOMATİK WHATSAPP: onaylanan her randevu için onay mesajı Mesaj
+      // OTOMATİK WHATSAPP: onaylanan her randevu için onay mesajı Mesaj
       // Merkezi kuyruğuna düşer (toplu popup açılamaz) — merkezden tek tıkla gönderilir
       void Promise.all(pending.map(async (a) => {
         await queueAppointmentApprovalWhatsApp(a).catch(() => false)
@@ -240,7 +241,7 @@ export function AppointmentsView() {
         checked
           ? 'Otomatik onay açıldı — yeni randevular onaysız kabul edilir'
           : 'Otomatik onay kapatıldı — yeni randevular onay bekler',
-        { icon: checked ? '⚡' : '⏳' },
+        { icon: <AppIcon name={checked ? 'simsek' : 'kumsaati'} line /> },
       )
     } catch (e) {
       toast.error('Ayar değiştirilemedi', { description: e instanceof Error ? e.message : '' })
@@ -275,7 +276,7 @@ export function AppointmentsView() {
             'h-11 w-11 rounded-xl bg-gradient-to-br flex items-center justify-center text-lg shadow-md shrink-0',
             PROVIDER_TYPES.find((t) => t.value === provider?.type)?.gradient ?? 'from-emerald-500 to-teal-600',
           )}>
-            <span>{PROVIDER_TYPES.find((t) => t.value === provider?.type)?.emoji ?? '📅'}</span>
+            <span><AppIcon name={PROVIDER_TYPES.find((t) => t.value === provider?.type)?.iconName ?? 'takvim'} /></span>
           </div>
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight truncate">{provider?.name}</h2>
@@ -577,7 +578,7 @@ export function AppointmentsView() {
                             onClick={async () => {
                               const svc = apt.service?.name ? apt.service.name : 'randevu'
                               const stf = apt.staff?.name ? ` (${apt.staff.name})` : ''
-                              const msg = `Merhaba ${apt.customerName}, 🎉\n\n${formatDateTime(apt.date)} tarihli ${svc}${stf} randevunuz ONAYLANDI. ✅\n\nGörüşmek üzere! 🙌`
+                              const msg = `Merhaba ${apt.customerName},\n\n${formatDateTime(apt.date)} tarihli ${svc}${stf} randevunuz ONAYLANDI.\n\nGörüşmek üzere!`
                               window.open(whatsappLink(apt.customerPhone, msg), '_blank', 'noopener,noreferrer')
                               try {
                                 await apiPatch(`/api/appointments/providers/${providerId}/appointments/${apt.id}`, { reminderSent: true })
@@ -881,7 +882,7 @@ function ProviderCreateDialog({ tenantId, onCreated }: { tenantId: string; onCre
             <div><Label className="text-xs">Tür</Label>
               <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
                 <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                <SelectContent>{PROVIDER_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.emoji} {t.label}</SelectItem>)}</SelectContent>
+                <SelectContent>{PROVIDER_TYPES.map((t) => <SelectItem key={t.value} value={t.value}><span className="inline-flex items-center gap-1.5"><AppIcon name={t.iconName} line />{t.label}</span></SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div><Label className="text-xs">Şehir</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></div>

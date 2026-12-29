@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/lib/api-client'
@@ -162,7 +163,7 @@ function ResidentDashboard({ session, resident, onLogout }: { session: string; r
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-2xl font-bold">Merhaba, {resident.name} 👋</h2>
+          <h2 className="text-2xl font-bold">Merhaba, {resident.name} </h2>
           <p className="text-sm text-muted-foreground">
             {resident.apartment ? `${resident.apartment.block} ${resident.apartment.number}` : 'Daire bilgisi yok'} · {resident.apartment?.site?.name}
           </p>
@@ -181,7 +182,7 @@ function ResidentDashboard({ session, resident, onLogout }: { session: string; r
           <div className="flex-1">
             <div className="text-xs text-muted-foreground">Aidat Borcunuz</div>
             <div className={cn('text-2xl font-bold tabular-nums', totalDebt > 0 ? 'text-red-600' : 'text-emerald-600')}>
-              {totalDebt > 0 ? formatCurrency(totalDebt) : 'Borç yok ✓'}
+              {totalDebt > 0 ? formatCurrency(totalDebt) : 'Borç yok'}
             </div>
             {totalDebt > 0 && (
               <p className="text-[11px] text-muted-foreground mt-0.5">Gecikmiş aidatlar gecikme zammı dahildir</p>
@@ -246,7 +247,7 @@ function ResidentDashboard({ session, resident, onLogout }: { session: string; r
             announcements.map((a: any) => (
               <Card key={a.id}><CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-1">
-                  {a.isPinned && <Badge className="text-[10px] bg-amber-100 text-amber-700 border-amber-200">📌 Sabit</Badge>}
+                  {a.isPinned && <Badge className="text-[10px] bg-amber-100 text-amber-700 border-amber-200"><AppIcon name="raptiye" line className="mr-1" />Sabit</Badge>}
                   <Badge variant="outline" className="text-[10px]">{a.type}</Badge>
                   <span className="font-medium text-sm">{a.title}</span>
                 </div>

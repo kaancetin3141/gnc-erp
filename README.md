@@ -5,7 +5,7 @@ HubSpot/Zoho KOBİ segmenti kalitesinde, Türkçe arayüz, çok kiracılı, rol 
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Prisma](https://img.shields.io/badge/Prisma-6-indigo) ![Tailwind](https://img.shields.io/badge/Tailwind-4-teal)
 
-## 🚀 Hızlı Başlangıç
+## Hızlı Başlangıç
 
 ```bash
 # 1. Bağımlılıkları yükle
@@ -23,7 +23,7 @@ bun run dev
 
 Uygulama `http://localhost:3000` adresinde çalışır.
 
-## 📋 Demo Girişi
+## Demo Girişi
 
 Uygulama açıldığında demo kullanıcı listesi görünür. Bir kullanıcı seçin:
 
@@ -34,7 +34,7 @@ Uygulama açıldığında demo kullanıcı listesi görünür. Bir kullanıcı s
 | Zeynep Arslan | Temsilci | zeynep.arslan@anadolu.com | Kendi müşterileri |
 | Depo Kullanıcı | Stok | depo@anadolu.com | Sadece üretim listesi |
 
-## 🏗️ Teknoloji Yığını
+## Teknoloji Yığını
 
 | Katman | Teknoloji |
 |--------|-----------|
@@ -49,7 +49,7 @@ Uygulama açıldığında demo kullanıcı listesi görünür. Bir kullanıcı s
 | Bildirim | Sonner (toast) |
 | AI | z-ai-web-dev-sdk |
 
-## 📦 Modüller
+## Modüller
 
 ### CRM Modülleri
 - **Dashboard** — KPI kartları, satış hunisi, aktivite trendi, widget'lar (hava, haber, döviz)
@@ -83,7 +83,7 @@ Uygulama açıldığında demo kullanıcı listesi görünür. Bir kullanıcı s
 - **Otomatik Görevlendirme** — Yüksek potansiyel müşteriler için otomatik görev
 - **Otomasyon** — İletişimsiz müşteri tespiti + otomatik görev oluşturma
 
-## 🔐 Roller ve Yetkiler
+## Roller ve Yetkiler
 
 | Rol | Yetkiler |
 |-----|----------|
@@ -100,11 +100,11 @@ Uygulama açıldığında demo kullanıcı listesi görünür. Bir kullanıcı s
 ### Yetki Formatı
 `resource.action.scope` — örnek: `customers.view.own`, `customers.view.team`, `customers.view.all`, `erp.manage`, `cafe.bar`
 
-## 🗄️ Veritabanı Şeması
+## Veritabanı Şeması
 
 32 model: Tenant, User, Customer, Contact, Lead, Deal, Activity, Task, Note, Attachment, Tag, AuditLog, Product, StockMovement, Quote, QuoteLine, Invoice, InvoiceLine, Order, OrderTrackingStep, MessageTemplate, ProductionItem, Cafe, CafeTable, MenuCategory, MenuItem, CafeOrder, CafeOrderItem, CafePayment, Message, TenantSetting, MapsSearch.
 
-## 📁 Klasör Yapısı
+## Klasör Yapısı
 
 ```
 src/
@@ -146,14 +146,14 @@ src/
 └── hooks/                # Custom hooks
 ```
 
-## 🎨 Tema
+## Tema
 
 - **Primary**: Emerald/Teal
 - **Accent**: Amber, Violet, Sky, Rose, Slate
 - **Koyu mod**: Desteklenir (next-themes)
 - **Mobil**: Responsive (drawer sidebar, scroll tablolar)
 
-## 📊 Demo Verisi
+## Demo Verisi
 
 Seed sonrası:
 - 2 şirket (Anadolu Satış A.Ş., Ege Ticaret Ltd.)
@@ -163,7 +163,7 @@ Seed sonrası:
 - 4+ ürün, teklif, fatura, sipariş
 - 2 kafe (masalar, menü, siparişler)
 
-## 🔧 Komutlar
+## Komutlar
 
 ```bash
 bun run dev        # Geliştirme sunucusu
@@ -174,11 +174,11 @@ bun run db:reset   # Veritabanını sıfırla
 bun run build      # Production build
 ```
 
-## 📝 Lisans
+## Lisans
 
 MIT — KOBİ segmenti için geliştirilmiştir.
 
-## 🤖 AI Entegrasyonu
+## AI Entegrasyonu
 
 z-ai-web-dev-sdk ile:
 - AI potansiyel müşteri analizi
@@ -186,7 +186,7 @@ z-ai-web-dev-sdk ile:
 - Web search
 - TTS/ASR (isteğe bağlı)
 
-## ⚠️ Bilinen Sınırlamalar
+## Bilinen Sınırlamalar
 
 - SQLite: Production için PostgreSQL önerilir
 - Base64 fotoğraf depolama: S3/Supabase Storage önerilir

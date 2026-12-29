@@ -180,7 +180,7 @@ export function SendDialog({ proformaId, quoteId, invoiceId, open, onOpenChange,
   const waMessage = useMemo(() => {
     const base = customNote.trim() || baseMessage
     if (!includeLink || !share) return base
-    return `${base}\n\n📄 Belgeyi online görüntülemek için: ${share.url}`
+    return `${base}\n\nBelgeyi online görüntülemek için: ${share.url}`
   }, [customNote, baseMessage, includeLink, share])
 
   // E-posta konusu + gövdesi (gövde: link'siz temel metin — sunucu şablonu linki buton olarak ekler)
@@ -549,8 +549,8 @@ export function SendDialog({ proformaId, quoteId, invoiceId, open, onOpenChange,
                     // metni customNote'a iki kez yazılmasın
                     if (share && v.includes(share.url)) {
                       const stripped = v
-                        .replace(`\n\n📄 Belgeyi online görüntülemek için: ${share.url}`, '')
-                        .replace(`📄 Belgeyi online görüntülemek için: ${share.url}`, '')
+                        .replace(`\n\nBelgeyi online görüntülemek için: ${share.url}`, '')
+                        .replace(`Belgeyi online görüntülemek için: ${share.url}`, '')
                       setCustomNote(stripped)
                     } else {
                       setCustomNote(v)

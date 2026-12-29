@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { PLATFORMS, platformBadgeClass } from '@/lib/social/platforms'
 import type { PlatformKey } from '@/lib/social/platforms'
 import { cn } from '@/lib/utils'
@@ -17,7 +18,7 @@ const sizeClasses = {
   lg: 'h-9 px-3 text-sm gap-2',
 } as const
 
-const emojiSize = {
+const iconSize = {
   sm: 'text-xs',
   md: 'text-sm',
   lg: 'text-base',
@@ -40,8 +41,8 @@ export function PlatformBadge({
       )}
       title={def.label}
     >
-      <span aria-hidden className={cn('leading-none', emojiSize[size])}>
-        {def.emoji}
+      <span aria-hidden className={cn('leading-none', iconSize[size])}>
+        <AppIcon name={def.iconName} />
       </span>
       {showLabel && <span className="truncate">{def.shortLabel}</span>}
     </span>
@@ -67,7 +68,7 @@ export function PlatformAvatar({ platform, size = 36, className }: PlatformAvata
       style={{ width: size, height: size }}
       title={def.label}
     >
-      <span style={{ fontSize: size * 0.45 }}>{def.emoji}</span>
+      <span style={{ fontSize: size * 0.45 }}><AppIcon name={def.iconName} /></span>
     </span>
   )
 }
@@ -81,7 +82,7 @@ export function PlatformDot({ platform, size = 16 }: { platform: PlatformKey; si
       className={cn('inline-flex items-center justify-center rounded-full bg-gradient-to-br text-white', def.gradient)}
       style={{ width: size, height: size, fontSize: size * 0.55 }}
     >
-      {def.emoji}
+      <AppIcon name={def.iconName} />
     </span>
   )
 }

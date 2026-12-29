@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -1124,7 +1125,7 @@ export function TasksView() {
       toast.error('Görev güncellenemedi')
     },
     onSuccess: (_data, vars) => {
-      toast.success(vars.status === 'tamamlandi' ? 'Görev tamamlandı ✓' : 'Görev yeniden açıldı')
+      toast.success(vars.status === 'tamamlandi' ? 'Görev tamamlandı' : 'Görev yeniden açıldı')
       qc.invalidateQueries({ queryKey: ['tasks-stats'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
     },
@@ -1178,7 +1179,7 @@ export function TasksView() {
                 {user?.name && <span>Merhaba {user.name.split(' ')[0]}, </span>}
                 {stats.open > 0
                   ? <span>{stats.open} açık görevin var{stats.overdue > 0 && <span className="text-red-600 font-medium"> · {stats.overdue} gecikmiş</span>}</span>
-                  : <span>tüm görevlerini tamamlamışsın 🎉</span>}
+                  : <span>tüm görevlerini tamamlamışsın <AppIcon name="eglence" line className="ml-0.5" /></span>}
               </p>
             </div>
             <div className="flex items-center gap-2">

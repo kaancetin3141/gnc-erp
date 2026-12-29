@@ -13,6 +13,7 @@
 // işletmelerinin değerlendirmeleri (provider.tenantId üzerinden)
 // ============================================================
 
+import { StarRating } from '@/components/app-icon'
 import { Fragment, useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiDelete } from '@/lib/api-client'
@@ -81,10 +82,8 @@ function Stars({ rating }: { rating: number }) {
     <span
       className="text-amber-500 tracking-wider whitespace-nowrap"
       title={`${rating} / 5`}
-      aria-label={`5 üzerinden ${rating} puan`}
     >
-      {'★'.repeat(rating)}
-      <span className="text-muted-foreground/40">{'☆'.repeat(5 - rating)}</span>
+      <StarRating value={rating} />
     </span>
   )
 }

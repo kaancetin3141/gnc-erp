@@ -4,6 +4,7 @@ import { getSession, requireAuth, requirePermission, ok, err, getVisibilityFilte
 import { writeAuditLog } from '@/lib/auth'
 import { syncInvoiceCash } from '@/lib/invoice-service'
 import { asStockError, reopenInvoiceStock, restoreInvoiceStock, StockError } from '@/lib/stock-utils'
+import { OPEN_STATUSES, paysInvoice } from '@/lib/cheques'
 import { withLock } from '@/lib/with-lock'
 
 // ============================================================
@@ -96,6 +97,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (status === 'iptal' && existing.status === 'iptal') {
       return err('Fatura zaten iptal edilmiş', 400)
     }
+    const cheques = await db.cheque.findMany({ where: { invoiceId: id }, select: { status: true } })
+    if (status === 'odendi' && existing.status !== 'odendi' && cheques.some((c) => OPEN_STATUSES.includes(c.status))) {
+      return err('Bu faturaya bağlı açık bir çek var. Çek & Senet sekmesinden tahsil edin, fatura kendiliğinden kapanır.', 409)
+    }
     updateData.status = status
     if (status === 'odendi' && !existing.paidDate) {
       updateData.paidDate = new Date()
@@ -137,7 +142,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const next = (updateData.status as string | undefined) ?? current.status
       if (next === 'iptal' && current.status !== 'iptal') await restoreInvoiceStock(tx, current, 'Fatura iptali')
       if (next !== 'iptal' && current.status === 'iptal') await reopenInvoiceStock(tx, current)
-      const cashWarning = updateData.status && next !== current.status
+      // Parası çekle gelen fatura kasaya ikinci kez yazılmaz
+      const byCheque = (await tx.cheque.findMany({ where: { invoiceId: id }, select: { status: true } })).some((c) => paysInvoice(c.status))
+      const cashWarning = updateData.status && next !== current.status && !byCheque
         ? await syncInvoiceCash(tx, current, next === 'odendi', user!.id)
         : null
       const updated = await tx.invoice.update({

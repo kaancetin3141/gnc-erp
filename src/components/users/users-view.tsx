@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo, useCallback, Fragment } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -47,7 +48,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   UserPlus, ShieldCheck, Search, Pencil, KeyRound, LockKeyhole,
   Ban, ChevronRight, ChevronDown, Users, UserCheck, Crown, GitBranch,
-  Check, Minus, Info, AlertCircle, Shield, ListTree, Ticket, Copy,
+  Check, Minus, Info, AlertCircle, Shield, ListTree, Ticket, Copy, Eye, EyeOff,
 } from 'lucide-react'
 import { PermissionTree } from './permission-tree'
 
@@ -866,7 +867,7 @@ function PermissionMatrixDialog({
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Info className="w-3.5 h-3.5" />
-                <span>Her rolün varsayılan yetkileri. Yeşil ✓ = sahip, gri — = yok. (Salt okunur)</span>
+                <span>Her rolün varsayılan yetkileri. Yeşil <AppIcon name="onay" line className="mr-1" />= sahip, gri — = yok. (Salt okunur)</span>
               </div>
               <PermissionMatrixReadOnly />
             </div>
@@ -1528,7 +1529,7 @@ function PasswordResetDialog({
                 tabIndex={-1}
                 aria-label={show ? 'Şifreyi gizle' : 'Şifreyi göster'}
               >
-                {show ? '🙈' : '👁'}
+                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>

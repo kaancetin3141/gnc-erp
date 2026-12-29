@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useMemo } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -27,7 +28,6 @@ interface RoleGroup {
   icon: typeof Crown
   color: string
   roles: Role[]
-  emoji?: string // grup başlığında ikon emoji (opsiyonel)
 }
 
 const ROLE_GROUPS: RoleGroup[] = [
@@ -68,21 +68,21 @@ const ROLE_GROUPS: RoleGroup[] = [
   },
 ]
 
-// Rol için ikon emoji & renk (sol başlık)
-const ROLE_VISUAL: Record<Role, { emoji: string; tone: string }> = {
-  superadmin: { emoji: '👑', tone: 'text-amber-700 dark:text-amber-300' },
-  admin: { emoji: '🛡️', tone: 'text-amber-700 dark:text-amber-300' },
-  manager: { emoji: '📋', tone: 'text-amber-700 dark:text-amber-300' },
-  rep: { emoji: '💼', tone: 'text-emerald-700 dark:text-emerald-300' },
-  readonly: { emoji: '👀', tone: 'text-emerald-700 dark:text-emerald-300' },
-  stock: { emoji: '📦', tone: 'text-violet-700 dark:text-violet-300' },
-  kasa: { emoji: '☕', tone: 'text-amber-700 dark:text-amber-300' },
-  barmen: { emoji: '🍹', tone: 'text-amber-700 dark:text-amber-300' },
-  komi: { emoji: '🍽️', tone: 'text-amber-700 dark:text-amber-300' },
-  kasiyer: { emoji: '🧾', tone: 'text-emerald-700 dark:text-emerald-300' },
-  depo_sorumlusu: { emoji: '🏭', tone: 'text-emerald-700 dark:text-emerald-300' },
-  usta: { emoji: '💈', tone: 'text-emerald-700 dark:text-emerald-300' },
-  cirak: { emoji: '✂️', tone: 'text-emerald-700 dark:text-emerald-300' },
+// Rol için simge ve renk (sol başlık)
+const ROLE_VISUAL: Record<Role, { iconName: string; tone: string }> = {
+  superadmin: { iconName: 'tac', tone: 'text-amber-700 dark:text-amber-300' },
+  admin: { iconName: 'kalkan', tone: 'text-amber-700 dark:text-amber-300' },
+  manager: { iconName: 'liste', tone: 'text-amber-700 dark:text-amber-300' },
+  rep: { iconName: 'canta', tone: 'text-emerald-700 dark:text-emerald-300' },
+  readonly: { iconName: 'goz', tone: 'text-emerald-700 dark:text-emerald-300' },
+  stock: { iconName: 'koli', tone: 'text-violet-700 dark:text-violet-300' },
+  kasa: { iconName: 'kahve', tone: 'text-amber-700 dark:text-amber-300' },
+  barmen: { iconName: 'kokteyl', tone: 'text-amber-700 dark:text-amber-300' },
+  komi: { iconName: 'servis', tone: 'text-amber-700 dark:text-amber-300' },
+  kasiyer: { iconName: 'fis', tone: 'text-emerald-700 dark:text-emerald-300' },
+  depo_sorumlusu: { iconName: 'fabrika', tone: 'text-emerald-700 dark:text-emerald-300' },
+  usta: { iconName: 'berber', tone: 'text-emerald-700 dark:text-emerald-300' },
+  cirak: { iconName: 'kuafor', tone: 'text-emerald-700 dark:text-emerald-300' },
 }
 
 interface Props {
@@ -163,7 +163,7 @@ export function RoleAssignDialog({ open, onOpenChange, user, actorRole, onUpdate
           <div className="rounded-lg border border-dashed bg-muted/30 p-2.5 text-xs flex items-center gap-2 flex-wrap">
             <span className="text-muted-foreground">Mevcut rol:</span>
             <Badge variant="outline" className="font-medium">
-              {ROLE_VISUAL[user.role].emoji} {ROLE_LABELS[user.role]}
+              <span className="inline-flex items-center gap-1.5"><AppIcon name={ROLE_VISUAL[user.role].iconName} line />{ROLE_LABELS[user.role]}</span>
             </Badge>
             <span className="text-muted-foreground">·</span>
             <span className="text-muted-foreground">
@@ -187,7 +187,7 @@ export function RoleAssignDialog({ open, onOpenChange, user, actorRole, onUpdate
                     )}
                   >
                     <GroupIcon className="w-4 h-4" />
-                    <span>{group.emoji ?? ''}{group.label}</span>
+                    <span>{group.label}</span>
                   </div>
 
                   {/* Roller */}
@@ -219,7 +219,7 @@ export function RoleAssignDialog({ open, onOpenChange, user, actorRole, onUpdate
                               <ChevronRight className="w-3 h-3 text-muted-foreground/40 -ml-3" />
                             </span>
                           )}
-                          <span className="text-base shrink-0">{visual.emoji}</span>
+                          <span className="text-base shrink-0"><AppIcon name={visual.iconName} line className={visual.tone} /></span>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className={cn('font-medium text-sm', visual.tone)}>

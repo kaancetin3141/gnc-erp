@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('💥 Render hatası:', error, errorInfo)
+    console.error('Render hatası:', error, errorInfo)
     this.setState({ errorInfo })
     // TODO: Sentry/LogRocket entegrasyonu için burayı kullan
   }

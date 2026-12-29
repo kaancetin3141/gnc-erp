@@ -46,7 +46,7 @@ export function buildQuoteWhatsAppMessage(opts: {
   lines.push('')
   lines.push(`Size ${opts.number} numaralı teklifimizi iletiyoruz.`)
   lines.push('')
-  lines.push(`📊 Teklif Özeti:`)
+  lines.push(`Teklif Özeti:`)
   lines.push(`• Müşteri: ${opts.customerName}`)
   lines.push(`• Genel Toplam: ${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(opts.total)} ${opts.currency}`)
   if (opts.validUntil) {
@@ -78,7 +78,7 @@ export function buildProformaWhatsAppMessage(opts: {
   lines.push('')
   lines.push(`Size ${opts.number} numaralı proforma faturamızı iletiyoruz.`)
   lines.push('')
-  lines.push(`📊 Özet:`)
+  lines.push(`Özet:`)
   lines.push(`• Müşteri: ${opts.customerName}`)
   lines.push(`• Genel Toplam: ${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(opts.total)} ${opts.currency}`)
   if (opts.validUntil) {

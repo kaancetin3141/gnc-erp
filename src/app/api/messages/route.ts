@@ -17,6 +17,9 @@ interface DocumentItem {
   createdAt: string
 }
 
+// Belge satırı: "[Belge] Fatura FAT-1 — ...". Eski mesajlar ataç emojisiyle (U+1F4CE) başlar.
+const DOC_LINE = /^(?:\[Belge\]|\u{1F4CE})/u
+
 export async function GET(req: NextRequest) {
   const user = await getSession(req)
   const authErr = requireAuth(user)
@@ -185,12 +188,12 @@ export async function POST(req: NextRequest) {
     if (!receiver) return err('Alıcı bulunamadı', 404)
   }
 
-  // Ekli mesaj: frontend zenginleştirilmiş içerikle gelir (📎 ile başlar) —
+  // Ekli mesaj: frontend zenginleştirilmiş içerikle gelir (belge satırıyla başlar) —
   // bu durumda çift ekleme yapma; eski çağıranlar için yedek olarak ekle.
   const trimmed = content.trim()
   const finalContent =
-    attachmentType && attachmentId && !trimmed.startsWith('📎')
-      ? `${trimmed}\n\n📎 Belge: ${attachmentName || attachmentType} #${attachmentId.slice(-6)}`
+    attachmentType && attachmentId && !DOC_LINE.test(trimmed)
+      ? `${trimmed}\n\nBelge: ${attachmentName || attachmentType} #${attachmentId.slice(-6)}`
       : trimmed
 
   const message = await db.message.create({

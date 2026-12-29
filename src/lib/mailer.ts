@@ -118,7 +118,7 @@ export function buildDocEmailHtml(opts: {
   extraMessage?: string | null
 }): string {
   const originNote = opts.shareUrl
-    ? `<a href="${escapeHtml(opts.shareUrl)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;padding:11px 22px;border-radius:8px;font-weight:bold;font-size:14px;margin:6px 0 4px;">📄 Belgeyi Online Görüntüle</a><br/>`
+    ? `<a href="${escapeHtml(opts.shareUrl)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;padding:11px 22px;border-radius:8px;font-weight:bold;font-size:14px;margin:6px 0 4px;">Belgeyi Online Görüntüle</a><br/>`
     : ''
 
   return `<!DOCTYPE html>

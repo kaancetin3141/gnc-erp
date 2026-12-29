@@ -9,6 +9,7 @@
 // - DNS + Caddyfile yapılandırma talimatları
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiPut, apiPost } from '@/lib/api-client'
@@ -69,8 +70,8 @@ interface GeocodeResult {
   error?: string
 }
 
-const TYPE_EMOJI: Record<string, string> = {
-  berber: '💈', kuafor: '✂️', disci: '🦷', guzellik: '💄', spa: '🧖', dovme: '🎨',
+const TYPE_ICON: Record<string, string> = {
+  berber: 'berber', kuafor: 'kuafor', disci: 'disci', guzellik: 'guzellik', spa: 'spa', dovme: 'dovme',
 }
 
 export function DomainsTab() {
@@ -131,7 +132,7 @@ export function DomainsTab() {
     onSuccess: (res) => {
       const fails = res.results.filter((r) => !r.ok)
       if (res.successCount > 0) {
-        toast.success(`${res.successCount} işletmenin konumu bulundu 📍`)
+        toast.success(`${res.successCount} işletmenin konumu bulundu`)
         for (const r of res.results.filter((r) => r.ok)) {
           toast.info(`${r.name}: ${r.lat!.toFixed(4)}, ${r.lng!.toFixed(4)}`)
         }
@@ -328,7 +329,7 @@ kalori.${bd} {
                         <TableRow key={p.id}>
                           <TableCell className="pl-3">
                             <div className="flex items-center gap-2">
-                              <span className="text-base">{TYPE_EMOJI[p.type] ?? '🏢'}</span>
+                              <span className="text-base"><AppIcon name={TYPE_ICON[p.type] ?? 'bina'} /></span>
                               <div className="min-w-0">
                                 <div className="text-sm font-medium truncate max-w-[200px]">{p.name}</div>
                                 <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">

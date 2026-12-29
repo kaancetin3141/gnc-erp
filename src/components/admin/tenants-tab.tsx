@@ -6,6 +6,7 @@
 // İşletme seç → bilgi + kullanıcı/roller + randevu işletmeleri + ayarlar + denetim
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiPost } from '@/lib/api-client'
@@ -323,7 +324,7 @@ export function TenantsTab() {
                     )}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-base leading-none">{sm?.emoji ?? '🏢'}</span>
+                      <span className="text-base leading-none"><AppIcon name={sm?.iconName ?? 'bina'} /></span>
                       <span className="text-sm font-medium truncate flex-1">{t.name}</span>
                       <Badge variant="outline" className="text-[10px] px-1.5 shrink-0">{t.plan}</Badge>
                     </div>
@@ -361,7 +362,7 @@ export function TenantsTab() {
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center flex-wrap gap-2">
-                    <span className="text-xl">{sectorMeta?.emoji}</span>
+                    <span className="text-xl"><AppIcon name={sectorMeta?.iconName} /></span>
                     {detail.tenant.name}
                     <Badge variant="outline" className={cn('text-[11px]', sectorMeta?.badge)}>
                       {sectorMeta?.label}
@@ -555,7 +556,7 @@ export function TenantsTab() {
                             'flex h-9 w-9 items-center justify-center rounded-md text-base',
                             p.isActive ? 'bg-pink-50 dark:bg-pink-950/40' : 'bg-slate-100 dark:bg-slate-800',
                           )}>
-                            {p.type === 'berber' ? '💈' : p.type === 'kuafor' ? '✂️' : p.type === 'disci' ? '🦷' : p.type === 'guzellik' ? '💄' : p.type === 'spa' ? '🧖' : '🎨'}
+                            <AppIcon name={p.type} />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-sm font-medium truncate">{p.name}</div>

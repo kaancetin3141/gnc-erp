@@ -312,7 +312,7 @@ function CustomerFormDialog({
                     <SelectItem key={t.value} value={t.value}>
                       <span className="inline-flex items-center gap-1.5">
                         <Icon className="w-3.5 h-3.5" />
-                        {t.emoji} {t.label}
+                        <span>{t.label}</span>
                       </span>
                     </SelectItem>
                   )
@@ -721,7 +721,7 @@ export function CustomerList() {
                   )}
                 >
                   <Icon className="w-3 h-3" />
-                  {t.emoji} {t.label}
+                  <span>{t.label}</span>
                 </button>
               )
             })}

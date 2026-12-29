@@ -9,6 +9,7 @@
 // Veri kaynağı: /api/invoices (list) — istemci tarafında gruplanır.
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api-client'
@@ -223,7 +224,7 @@ export function AgingReportCard() {
             <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center mb-3">
               <HandCoins className="w-7 h-7 text-emerald-500" />
             </div>
-            <div className="font-semibold">Bekleyen tahsilat yok 🎉</div>
+            <div className="font-semibold">Bekleyen tahsilat yok <AppIcon name="eglence" line className="ml-0.5" /></div>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
               Tüm faturalar tahsil edilmiş durumda. Yeni bekleyen fatura oluştuğunda burada yaşlandırma dökümü görünür.
             </p>

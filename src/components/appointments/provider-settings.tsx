@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useState, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch } from '@/lib/api-client'
@@ -219,7 +220,7 @@ export function ProviderSettings({ providerId }: { providerId: string }) {
                   <SelectContent>
                     {PROVIDER_TYPES.map((t) => (
                       <SelectItem key={t.value} value={t.value}>
-                        {t.emoji} {t.label}
+                        <span className="inline-flex items-center gap-1.5"><AppIcon name={t.iconName} line />{t.label}</span>
                       </SelectItem>
                     ))}
                   </SelectContent>

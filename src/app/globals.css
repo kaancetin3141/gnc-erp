@@ -439,8 +439,8 @@ html { overscroll-behavior-y: contain; }
 }
 .osm-pin > span {
   transform: rotate(45deg);
-  font-size: 13px;
-  line-height: 1;
+  display: flex;
+  color: #ffffff;
 }
 .osm-pin--hover,
 .osm-pin--hover > span {

@@ -267,20 +267,20 @@ interface OpenMeteoForecast {
   }
 }
 
-// WMO weather code → Türkçe durum + emoji
+// WMO weather code → Türkçe durum + simge adı
 function wmoInfo(code: number): { label: string; icon: string } {
-  if (code === 0) return { label: 'Güneşli', icon: '☀️' }
-  if (code === 1) return { label: 'Az Bulutlu', icon: '🌤️' }
-  if (code === 2) return { label: 'Parçalı Bulutlu', icon: '⛅' }
-  if (code === 3) return { label: 'Bulutlu', icon: '☁️' }
-  if (code === 45 || code === 48) return { label: 'Puslu', icon: '🌫️' }
-  if (code >= 51 && code <= 57) return { label: 'Çisenti', icon: '🌦️' }
-  if (code >= 61 && code <= 67) return { label: 'Yağmurlu', icon: '🌧️' }
-  if (code >= 71 && code <= 77) return { label: 'Karlı', icon: '❄️' }
-  if (code >= 80 && code <= 82) return { label: 'Sağanak Yağışlı', icon: '🌧️' }
-  if (code === 85 || code === 86) return { label: 'Kar Sağanağı', icon: '🌨️' }
-  if (code >= 95) return { label: 'Fırtına', icon: '⛈️' }
-  return { label: 'Değişken', icon: '🌍' }
+  if (code === 0) return { label: 'Güneşli', icon: 'gunes' }
+  if (code === 1) return { label: 'Az Bulutlu', icon: 'parcali' }
+  if (code === 2) return { label: 'Parçalı Bulutlu', icon: 'parcali' }
+  if (code === 3) return { label: 'Bulutlu', icon: 'bulut' }
+  if (code === 45 || code === 48) return { label: 'Puslu', icon: 'sis' }
+  if (code >= 51 && code <= 57) return { label: 'Çisenti', icon: 'yagmur' }
+  if (code >= 61 && code <= 67) return { label: 'Yağmurlu', icon: 'yagmur' }
+  if (code >= 71 && code <= 77) return { label: 'Karlı', icon: 'kar' }
+  if (code >= 80 && code <= 82) return { label: 'Sağanak Yağışlı', icon: 'yagmur' }
+  if (code === 85 || code === 86) return { label: 'Kar Sağanağı', icon: 'kar' }
+  if (code >= 95) return { label: 'Fırtına', icon: 'firtina' }
+  return { label: 'Değişken', icon: 'parcali' }
 }
 
 async function getWeather(city: string): Promise<WeatherResult> {
@@ -348,11 +348,11 @@ async function fetchWeather(city: string): Promise<WeatherResult> {
 // ── Fallback: mock weather (deterministic by day) ────────────────
 function getMockWeather(city: string) {
   const conditions = [
-    { condition: 'Güneşli', icon: '☀️', range: [22, 30] as const },
-    { condition: 'Parçalı Bulutlu', icon: '⛅', range: [18, 25] as const },
-    { condition: 'Bulutlu', icon: '☁️', range: [14, 20] as const },
-    { condition: 'Yağmurlu', icon: '🌧️', range: [12, 18] as const },
-    { condition: 'Az Bulutlu', icon: '🌤️', range: [20, 26] as const },
+    { condition: 'Güneşli', icon: 'gunes', range: [22, 30] as const },
+    { condition: 'Parçalı Bulutlu', icon: 'parcali', range: [18, 25] as const },
+    { condition: 'Bulutlu', icon: 'bulut', range: [14, 20] as const },
+    { condition: 'Yağmurlu', icon: 'yagmur', range: [12, 18] as const },
+    { condition: 'Az Bulutlu', icon: 'parcali', range: [20, 26] as const },
   ]
   const daySeed = Math.floor(Date.now() / (1000 * 60 * 60 * 24))
   const cityHash = city.split('').reduce((s, c) => s + c.charCodeAt(0), 0)

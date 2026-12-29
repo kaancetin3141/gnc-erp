@@ -129,7 +129,7 @@ export function InvoiceDetailDialog({
       qc.invalidateQueries({ queryKey: ['invoices'] })
       toast.success(
         status === 'odendi'
-          ? `${invoice.number} ödendi olarak işaretlendi 🎉`
+          ? `${invoice.number} ödendi olarak işaretlendi`
           : `${invoice.number} ödeme bekliyor durumuna alındı`,
       )
     } catch (e) {

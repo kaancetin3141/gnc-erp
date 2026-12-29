@@ -404,7 +404,7 @@ function ProductionPdfDialog({
                   {sourceLines.map((line, i) => {
                     const item = findProdItem(line)
                     const status = item?.status ?? 'bekliyor'
-                    const statusLabel = status === 'uretildi' ? '✅ Üretildi' : status === 'uretiliyor' ? '🔄 Üretiliyor' : '⏳ Bekliyor'
+                    const statusLabel = status === 'uretildi' ? 'Üretildi' : status === 'uretiliyor' ? 'Üretiliyor' : 'Bekliyor'
                     return (
                       <tr key={i} className="border-b border-gray-100">
                         <td className="py-2 px-3 text-gray-500 tabular-nums">{i + 1}</td>

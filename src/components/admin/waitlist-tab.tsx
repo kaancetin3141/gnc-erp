@@ -15,6 +15,7 @@
 // işletmeleri (provider.tenantId üzerinden)
 // ============================================================
 
+import { AppIcon } from '@/components/app-icon'
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPatch, apiDelete } from '@/lib/api-client'
@@ -304,7 +305,7 @@ export function WaitlistTab() {
                       <TableCell className="text-xs whitespace-nowrap">
                         <div>{formatDate(w.preferredDate)}</div>
                         {w.preferredSlot && (
-                          <div className="text-muted-foreground tabular-nums">⏱ {w.preferredSlot}</div>
+                          <div className="text-muted-foreground tabular-nums"><AppIcon name="saat" line className="mr-1" />{w.preferredSlot}</div>
                         )}
                       </TableCell>
                       <TableCell>

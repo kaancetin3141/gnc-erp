@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -61,8 +62,8 @@ interface Brand {
   text: string
   /** Gradient (for avatar / hero) */
   gradient: string
-  /** Emoji */
-  emoji: string
+  /** Simge adı (AppIcon) */
+  iconName: string
   /** Type label */
   label: string
 }
@@ -76,7 +77,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-blue-500',
     text: 'text-blue-700 dark:text-blue-300',
     gradient: 'from-blue-500 to-sky-700',
-    emoji: '💈',
+    iconName: 'berber',
     label: 'Berber',
   },
   kuafor: {
@@ -87,7 +88,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-pink-500',
     text: 'text-pink-700 dark:text-pink-300',
     gradient: 'from-pink-500 to-rose-700',
-    emoji: '💇',
+    iconName: 'kuafor',
     label: 'Kuaför',
   },
   disci: {
@@ -98,7 +99,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-teal-500',
     text: 'text-teal-700 dark:text-teal-300',
     gradient: 'from-teal-500 to-cyan-700',
-    emoji: '🦷',
+    iconName: 'disci',
     label: 'Diş Hekimi',
   },
   guzellik: {
@@ -109,7 +110,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-rose-500',
     text: 'text-rose-700 dark:text-rose-300',
     gradient: 'from-rose-500 to-fuchsia-700',
-    emoji: '💅',
+    iconName: 'guzellik',
     label: 'Güzellik Merkezi',
   },
   spa: {
@@ -120,7 +121,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-emerald-500',
     text: 'text-emerald-700 dark:text-emerald-300',
     gradient: 'from-emerald-500 to-teal-700',
-    emoji: '🧖',
+    iconName: 'spa',
     label: 'SPA',
   },
   dovme: {
@@ -131,7 +132,7 @@ const BRAND: Record<string, Brand> = {
     border: 'border-orange-500',
     text: 'text-orange-700 dark:text-orange-300',
     gradient: 'from-amber-500 to-orange-700',
-    emoji: '🎨',
+    iconName: 'dovme',
     label: 'Dövme',
   },
 }
@@ -147,7 +148,7 @@ function getBrand(type: string | null | undefined): Brand {
     border: 'border-emerald-500',
     text: 'text-emerald-700 dark:text-emerald-300',
     gradient: 'from-emerald-500 to-teal-700',
-    emoji: '🏪',
+    iconName: 'dukkan',
     label: 'İşletme',
   }
 }
@@ -503,14 +504,14 @@ function ProvidersListPage({ onPick }: { onPick: (slug: string) => void }) {
                           'w-16 h-16 rounded-xl bg-gradient-to-br flex items-center justify-center text-3xl shrink-0',
                           brand.gradient,
                         )}>
-                          {brand.emoji}
+                          <AppIcon name={brand.iconName} className="h-12 w-12" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-sm truncate">{p.name}</div>
                         <div className="flex items-center gap-2 mt-0.5">
                           <Badge variant="outline" className={cn('text-[10px] py-0 px-1.5', brand.text, brand.border)}>
-                            {brand.emoji} {brand.label}
+                            <span className="inline-flex items-center gap-1.5"><AppIcon name={brand.iconName} line />{brand.label}</span>
                           </Badge>
                           {p.services.length > 0 && (
                             <span className="text-[10px] text-muted-foreground">
@@ -633,14 +634,14 @@ function ProviderDetailPage({
                 />
               ) : (
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-3xl sm:text-4xl shrink-0">
-                  {brand.emoji}
+                  <AppIcon name={brand.iconName} className="h-12 w-12" />
                 </div>
               )}
               <div className="min-w-0 flex-1">
                 <h1 className="text-lg sm:text-xl font-bold">{provider.name}</h1>
                 <div className="flex items-center gap-2 mt-1 text-xs text-white/90">
                   <Badge className="bg-white/20 text-white border-white/30 hover:bg-white/20">
-                    {brand.emoji} {brand.label}
+                    <span className="inline-flex items-center gap-1.5"><AppIcon name={brand.iconName} line />{brand.label}</span>
                   </Badge>
                   {(provider.district || provider.city) && (
                     <span className="flex items-center gap-1">

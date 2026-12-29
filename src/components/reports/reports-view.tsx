@@ -1,5 +1,6 @@
 'use client'
 
+import { AppIcon } from '@/components/app-icon'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, qk } from '@/lib/api-client'
@@ -38,10 +39,11 @@ import {
   daysSince,
 } from '@/lib/format'
 import { AgingReportCard } from './aging-report-card'
+import { CashflowCard } from './cashflow-card'
 import { AppointmentSummaryCards } from './appointment-summary-cards'
 import {
   DEAL_STAGES, ACTIVITY_TYPES, LOSS_REASONS,
-  getLabel, sectorEmoji,
+  getLabel, sectorIcon,
 } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { DailyReportView } from '@/components/reports/daily-report'
@@ -353,7 +355,7 @@ function ReportsHeader({
   sector, sectorMeta, dateRange, onDateChange, onOpenDailyReport, onExportAll,
 }: {
   sector: string
-  sectorMeta: { label: string; emoji: string; shortLabel: string }
+  sectorMeta: { label: string; iconName: string; shortLabel: string }
   dateRange: '7d' | '30d' | '90d' | '6m' | '1y' | 'all'
   onDateChange: (v: '7d' | '30d' | '90d' | '6m' | '1y' | 'all') => void
   onOpenDailyReport?: () => void
@@ -367,7 +369,7 @@ function ReportsHeader({
     : 'Raporlar'
   const subtitle = sector === 'crm'
     ? 'Satış performansı, pipeline ve müşteri dönüşüm metrikleri'
-    : `${sectorMeta.emoji} ${sectorMeta.label} sektör raporları`
+    : `${sectorMeta.label} sektör raporları`
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -733,6 +735,9 @@ function CrmReports({ data, openCustomer }: { data: ReportsData; openCustomer: (
 
       {/* ===== SECTION 11 — TAHSİLAT YAŞLANDIRMA RAPORU ===== */}
       <AgingReportCard />
+
+      {/* ===== SECTION 12 — NAKİT AKIŞI ÖNGÖRÜSÜ ===== */}
+      <CashflowCard />
     </>
   )
 }
@@ -2204,7 +2209,7 @@ function SectorAnalysisCard({
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: SECTOR_COLORS[i % SECTOR_COLORS.length] }}
                       />
-                      <span className="font-medium">{sectorEmoji(s.sector)} {s.sector}</span>
+                      <span className="font-medium"><AppIcon name={sectorIcon(s.sector)} line className="mr-1 text-muted-foreground" />{s.sector}</span>
                     </div>
                   </TableCell>
                   <TableCell className="text-right font-mono text-sm font-semibold">
@@ -2535,10 +2540,10 @@ function ErpMetricsCard({
   onExportCsv: () => void
 }) {
   const erpKpis = [
-    { label: 'Stok Değeri', value: formatCurrency(erp.products.stockValue), sub: `${erp.products.total} ürün`, color: 'from-emerald-500 to-teal-600', icon: '📦' },
-    { label: 'Toplam Faturalanan', value: formatCurrency(erp.invoices.totalInvoiced), sub: `${erp.invoices.total} fatura`, color: 'from-violet-500 to-purple-600', icon: '🧾' },
-    { label: 'Tahsil Edilen', value: formatCurrency(erp.invoices.totalPaid), sub: `${erp.invoices.paidCount} ödenen`, color: 'from-sky-500 to-blue-600', icon: '✅' },
-    { label: 'Bekleyen Tahsilat', value: formatCurrency(erp.invoices.totalPending), sub: `${erp.invoices.overdueCount} geciken`, color: 'from-amber-500 to-orange-600', icon: '⏳' },
+    { label: 'Stok Değeri', value: formatCurrency(erp.products.stockValue), sub: `${erp.products.total} ürün`, color: 'from-emerald-500 to-teal-600', icon: 'koli' },
+    { label: 'Toplam Faturalanan', value: formatCurrency(erp.invoices.totalInvoiced), sub: `${erp.invoices.total} fatura`, color: 'from-violet-500 to-purple-600', icon: 'fis' },
+    { label: 'Tahsil Edilen', value: formatCurrency(erp.invoices.totalPaid), sub: `${erp.invoices.paidCount} ödenen`, color: 'from-sky-500 to-blue-600', icon: 'tamam' },
+    { label: 'Bekleyen Tahsilat', value: formatCurrency(erp.invoices.totalPending), sub: `${erp.invoices.overdueCount} geciken`, color: 'from-amber-500 to-orange-600', icon: 'kumsaati' },
   ]
 
   return (
@@ -2547,7 +2552,7 @@ function ErpMetricsCard({
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <span className="text-lg">📊</span>
+              <span className="text-lg"><AppIcon name="grafik" line /></span>
               ERP Lite Metrikleri
             </CardTitle>
             <CardDescription className="text-xs mt-1">
@@ -2568,7 +2573,7 @@ function ErpMetricsCard({
             <div key={k.label} className="p-3 rounded-lg border border-border bg-muted/20">
               <div className="flex items-center gap-2 mb-2">
                 <div className={cn('w-8 h-8 rounded-lg bg-gradient-to-br flex items-center justify-center text-sm', k.color)}>
-                  {k.icon}
+                  <AppIcon name={k.icon} line className="h-4 w-4 text-white" />
                 </div>
               </div>
               <div className="text-lg font-bold tabular-nums">{k.value}</div>
