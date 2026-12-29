@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession, requireAuth, requirePermission, ok, err, getVisibilityFilter, safeJsonParse } from '@/lib/api-utils'
 import { writeAuditLog } from '@/lib/auth'
 import { createInvoice } from '@/lib/invoice-service'
+import { invoiceTotals, isRepeat, toNum } from '@/lib/recurring'
 import { asStockError, StockError } from '@/lib/stock-utils'
 
 // ============================================================
@@ -19,34 +20,6 @@ interface LineInput {
   weightUnit?: string | null
   totalWeight?: number | string | null
   color?: string | null
-}
-
-function toNum(v: unknown, fallback = 0): number {
-  if (typeof v === 'number') return isFinite(v) ? v : fallback
-  if (typeof v === 'string') {
-    const n = parseFloat(v)
-    return isFinite(n) ? n : fallback
-  }
-  return fallback
-}
-
-function calcTotals(lines: LineInput[]) {
-  let subtotal = 0
-  let taxTotal = 0
-  for (const l of lines) {
-    const qty = toNum(l.qty, 1)
-    const unitPrice = toNum(l.unitPrice, 0)
-    const taxRate = toNum(l.taxRate, 0)
-    const lineTotal = qty * unitPrice
-    const lineTax = lineTotal * (taxRate / 100)
-    subtotal += lineTotal
-    taxTotal += lineTax
-  }
-  return {
-    subtotal: Math.round(subtotal * 100) / 100,
-    taxTotal: Math.round(taxTotal * 100) / 100,
-    total: Math.round((subtotal + taxTotal) * 100) / 100,
-  }
 }
 
 // ============================================================
@@ -115,7 +88,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json()
   const {
-    fromQuoteId, customerId, currency, issueDate, dueDate, lines,
+    fromQuoteId, customerId, currency, issueDate, dueDate, lines, repeat,
   } = body as {
     fromQuoteId?: string
     customerId?: string
@@ -123,6 +96,7 @@ export async function POST(req: NextRequest) {
     issueDate?: string
     dueDate?: string
     lines?: LineInput[]
+    repeat?: string
   }
 
   // --- Tekliften dönüştürme modu ---
@@ -178,7 +152,9 @@ export async function POST(req: NextRequest) {
   if (!customer) return err('Müşteri bulunamadı', 404)
   if (customer.tenantId !== user!.tenantId && user!.role !== 'superadmin') return err('Erişim reddedildi', 403)
 
-  const totals = calcTotals(lines)
+  if (repeat && !isRepeat(repeat)) return err('Geçersiz tekrar aralığı')
+
+  const totals = invoiceTotals(lines)
 
   // Satır hesaplamaları (lineTotal + ağırlık dahil — F4)
   const linesWithTotals = lines.map((l) => {
@@ -222,6 +198,7 @@ export async function POST(req: NextRequest) {
       dueDate: dueDate ? new Date(dueDate) : null,
     },
     linesWithTotals,
+    { repeat: isRepeat(repeat) ? repeat : undefined },
   ).catch(asStockError)
   if (invoice instanceof StockError) return err(invoice.message, 400)
 

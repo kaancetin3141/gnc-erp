@@ -51,7 +51,7 @@ export function CashflowCard() {
           <Button
             variant="outline" size="sm" className="h-8 text-xs" disabled={!data}
             onClick={() => exportRowsToExcel(months.map((m) => ({
-              Ay: monthLabel(m.month), 'Vadesi Gelen Fatura': m.invoices, 'Geciken / Vadesiz Fatura': m.overdue,
+              Ay: monthLabel(m.month), 'Vadesi Gelen Fatura': m.invoices, 'Geciken / Vadesiz Fatura': m.overdue, 'Tekrarlayan Fatura': m.planned,
               'Ödenmemiş Gider': m.expenses, 'Tekrarlayan Gider': m.recurring,
               'Alınan Çek ve Senet': m.chequesIn, 'Verilen Çek ve Senet': m.chequesOut, 'Ay Sonu Bakiye': m.balance,
             })), { filename: 'nakit-akisi', sheetName: 'Nakit Akışı' })}
@@ -103,8 +103,9 @@ export function CashflowCard() {
                     <tr key={m.month}>
                       <td className="p-2 whitespace-nowrap">{monthLabel(m.month)}</td>
                       <td className="p-2 text-right whitespace-nowrap">
-                        {money(m.invoices + m.overdue + m.chequesIn)}
+                        {money(m.invoices + m.overdue + m.planned + m.chequesIn)}
                         {m.overdue > 0 && <span className="block text-[10px] text-amber-600">{money(m.overdue)} gecikmiş ya da vadesiz</span>}
+                        {m.planned > 0 && <span className="block text-[10px] text-muted-foreground">{money(m.planned)} tekrarlayan fatura</span>}
                         {m.chequesIn > 0 && <span className="block text-[10px] text-muted-foreground">{money(m.chequesIn)} çek ve senet</span>}
                       </td>
                       <td className="p-2 text-right whitespace-nowrap">
@@ -118,7 +119,7 @@ export function CashflowCard() {
               </table>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Ödenmemiş faturalar vadesine, giderler tarihine göre yazılır. Haftalık, aylık ve yıllık giderler ileriye taşınır. Yeni satışlar tahmine katılmaz, döviz güncel kurla çevrilir.
+              Ödenmemiş faturalar vadesine, giderler tarihine göre yazılır. Haftalık, aylık ve yıllık giderler ile tekrarlayan faturalar ileriye taşınır. Yeni satışlar tahmine katılmaz, döviz güncel kurla çevrilir.
             </p>
           </>
         )}
