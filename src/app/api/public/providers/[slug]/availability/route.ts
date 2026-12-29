@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
+import { dealPercent, parseDeals } from '@/lib/deals'
 import { slugify } from '@/lib/slug'
 import { dateToLocalISO } from '@/lib/format'
 import { timeOffCoversRange, findClosureConflict, timeOffLabel } from '@/lib/appointment-timeoff'
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   // Provider lookup: önce slug, sonra slugify(name) fallback
   let provider = await db.serviceProvider.findFirst({
     where: { slug },
-    select: { id: true, workingHours: true, isActive: true, name: true },
+    select: { id: true, workingHours: true, deals: true, isActive: true, name: true },
   })
   if (!provider) {
     const all = await db.serviceProvider.findMany({
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (!match) return err('İşletme bulunamadı', 404)
     provider = await db.serviceProvider.findFirst({
       where: { id: match.id },
-      select: { id: true, workingHours: true, isActive: true, name: true },
+      select: { id: true, workingHours: true, deals: true, isActive: true, name: true },
     })
     if (!provider) return err('İşletme bulunamadı', 404)
   }
@@ -237,8 +238,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     return { time: slot, available: anyAvailable }
   })
 
+  const deals = parseDeals(provider.deals)
+
   return ok({
-    slots: slotsWithAvail,
+    // discount: fırsat saatiyse indirim yüzdesi, değilse 0
+    slots: slotsWithAvail.map((s) => ({ ...s, discount: dealPercent(deals, slotToDateTime(dateStr, s.time)) })),
     workingHours: daySched,
     dayKey,
     closure: slotClosureHit,

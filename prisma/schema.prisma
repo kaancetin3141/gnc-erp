@@ -1182,6 +1182,7 @@ model ServiceProvider {
   photo        String? // kapak fotoğrafı (data URL — vitrin hero görseli)
   about        String? // işletme tanıtım metni — vitrin "Hakkımızda" bölümü
   workingHours String    @default("{}") // JSON: { "mon": {"start":"09:00","end":"18:00"}, ... }
+  deals        String    @default("[]") // fırsat saatleri, JSON: [{ day, start, end, percent }] (src/lib/deals.ts)
   autoApprove  Boolean   @default(true) // randevular otomatik onaylansın mı? (kapalıysa müşteri onay bekler)
   isActive     Boolean   @default(true)
   lat          Float? // coğrafi enlem (OSM Nominatim ile doldurulur)

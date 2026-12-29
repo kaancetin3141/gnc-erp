@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
+import { parseDeals } from '@/lib/deals'
 import { slugify } from '@/lib/slug'
 import type { WorkingHours } from '@/lib/appointment-utils'
 
@@ -116,6 +117,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
       lat: provider.lat,
       lng: provider.lng,
       workingHours: safeJsonParse<WorkingHours>(provider.workingHours, {}),
+      deals: parseDeals(provider.deals),
     },
     photos: provider.photos.map((ph) => ({
       id: ph.id,
