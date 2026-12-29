@@ -15,7 +15,7 @@ import { BRAND_LOGOS } from './brand-logos'
 const RENDERED = new Set([
   'berber', 'kuafor', 'disci', 'guzellik', 'spa', 'dovme', 'dukkan', 'kahve', 'sepet', 'bina', 'grafik', 'takvim',
   'kupa', 'hediye', 'zil', 'gunes', 'parcali', 'bulut', 'yagmur', 'kar', 'firtina', 'sis', 'alev', 'kumsaati',
-  'konum', 'cuzdan',
+  'konum', 'cuzdan', 'fis',
 ])
 
 function Tooth({ className }: { className?: string }) {

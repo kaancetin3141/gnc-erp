@@ -16,12 +16,16 @@ export interface CashflowExpense {
   paid: boolean
 }
 
+export interface CashflowCheque { direction: string; amount: number; dueDate: Date }
+
 export interface CashflowMonth {
   month: string // YYYY-MM
   invoices: number // vadesi bu ayda olan faturalar
   overdue: number // vadesi geçmiş ya da vadesiz faturalar (yalnız ilk ay)
   expenses: number // ödenmemiş giderler
   recurring: number // tekrarlayan giderlerin beklenen tutarı
+  chequesIn: number // tahsil edilmemiş alınan çek ve senetler
+  chequesOut: number // ödenmemiş verilen çek ve senetler
   balance: number // ay sonu tahmini bakiye
 }
 
@@ -42,12 +46,13 @@ export function forecastCashflow(input: {
   opening: number
   invoices: CashflowInvoice[]
   expenses: CashflowExpense[]
+  cheques?: CashflowCheque[]
 }): CashflowMonth[] {
   const today = dayKey(input.now)
   const [y, m] = today.split('-').map(Number)
   const rows: CashflowMonth[] = Array.from({ length: input.months }, (_, i) => ({
     month: new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7),
-    invoices: 0, overdue: 0, expenses: 0, recurring: 0, balance: 0,
+    invoices: 0, overdue: 0, expenses: 0, recurring: 0, chequesIn: 0, chequesOut: 0, balance: 0,
   }))
   const byMonth = new Map(rows.map((r) => [r.month, r]))
   const lastMonth = rows[rows.length - 1].month
@@ -85,13 +90,21 @@ export function forecastCashflow(input: {
     }
   }
 
+  for (const c of input.cheques ?? []) {
+    const day = dayKey(c.dueDate)
+    const row = day < today ? rows[0] : byMonth.get(day.slice(0, 7))
+    if (row) row[c.direction === 'alinan' ? 'chequesIn' : 'chequesOut'] += c.amount
+  }
+
   let balance = input.opening
   for (const r of rows) {
     r.invoices = round(r.invoices)
     r.overdue = round(r.overdue)
     r.expenses = round(r.expenses)
     r.recurring = round(r.recurring)
-    balance = round(balance + r.invoices + r.overdue - r.expenses - r.recurring)
+    r.chequesIn = round(r.chequesIn)
+    r.chequesOut = round(r.chequesOut)
+    balance = round(balance + r.invoices + r.overdue + r.chequesIn - r.expenses - r.recurring - r.chequesOut)
     r.balance = balance
   }
   return rows

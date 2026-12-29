@@ -52,7 +52,8 @@ export function CashflowCard() {
             variant="outline" size="sm" className="h-8 text-xs" disabled={!data}
             onClick={() => exportRowsToExcel(months.map((m) => ({
               Ay: monthLabel(m.month), 'Vadesi Gelen Fatura': m.invoices, 'Geciken / Vadesiz Fatura': m.overdue,
-              'Ödenmemiş Gider': m.expenses, 'Tekrarlayan Gider': m.recurring, 'Ay Sonu Bakiye': m.balance,
+              'Ödenmemiş Gider': m.expenses, 'Tekrarlayan Gider': m.recurring,
+              'Alınan Çek ve Senet': m.chequesIn, 'Verilen Çek ve Senet': m.chequesOut, 'Ay Sonu Bakiye': m.balance,
             })), { filename: 'nakit-akisi', sheetName: 'Nakit Akışı' })}
           >
             <Download className="w-3.5 h-3.5 mr-1" /> XLSX
@@ -102,10 +103,14 @@ export function CashflowCard() {
                     <tr key={m.month}>
                       <td className="p-2 whitespace-nowrap">{monthLabel(m.month)}</td>
                       <td className="p-2 text-right whitespace-nowrap">
-                        {money(m.invoices + m.overdue)}
+                        {money(m.invoices + m.overdue + m.chequesIn)}
                         {m.overdue > 0 && <span className="block text-[10px] text-amber-600">{money(m.overdue)} gecikmiş ya da vadesiz</span>}
+                        {m.chequesIn > 0 && <span className="block text-[10px] text-muted-foreground">{money(m.chequesIn)} çek ve senet</span>}
                       </td>
-                      <td className="p-2 text-right whitespace-nowrap">{money(m.expenses + m.recurring)}</td>
+                      <td className="p-2 text-right whitespace-nowrap">
+                        {money(m.expenses + m.recurring + m.chequesOut)}
+                        {m.chequesOut > 0 && <span className="block text-[10px] text-muted-foreground">{money(m.chequesOut)} çek ve senet</span>}
+                      </td>
                       <td className={cn('p-2 text-right whitespace-nowrap font-semibold', m.balance < 0 && 'text-red-600')}>{money(m.balance)}</td>
                     </tr>
                   ))}

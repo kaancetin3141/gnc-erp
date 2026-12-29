@@ -70,6 +70,7 @@ const REF_TYPE_LABELS: Record<string, string> = {
   cafe_payment: 'Kafe Ödemesi (oto)',
   cafe_payment_refund: 'Kafe İade (oto)',
   irsaliye: 'İrsaliye (oto)',
+  cheque: 'Çek/Senet (oto)',
 }
 
 function toISODate(d: Date): string {
