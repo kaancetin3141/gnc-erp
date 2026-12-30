@@ -336,14 +336,20 @@ Bun.serve({
         const staffId = url.searchParams.get('staffId') || '';
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: 'Geçerli bir tarih gerekli (YYYY-MM-DD).' }, 400);
         if (!serviceId) return json({ error: 'Hizmet (serviceId) gerekli.' }, 400);
-        const key = `slots:${slug}:${date}:${serviceId}:${staffId}`;
+        const people = Math.min(4, Math.max(1, Number(url.searchParams.get('people')) || 1));
+        const key = `slots:${slug}:${date}:${serviceId}:${staffId}:${people}`;
         const hit = cacheGet(key);
         if (hit) return json(hit);
         const r = await upstream(
           `/api/public/providers/${encodeURIComponent(slug)}/availability?date=${encodeURIComponent(date)}&serviceId=${encodeURIComponent(serviceId)}` +
-            (staffId ? `&staffId=${encodeURIComponent(staffId)}` : '')
+            (staffId ? `&staffId=${encodeURIComponent(staffId)}` : '') +
+            (people > 1 ? `&people=${people}` : '')
         );
         if (r.status === 404) return json({ error: 'İşletme bulunamadı.' }, 404);
+        // Eski ERP sürümü kişi sayısını bilmez: tek kişilik saatleri gruba gösterme
+        if (people > 1 && r.ok && r.data?.slots?.length && r.data.people !== people) {
+          return json({ error: 'Birden çok kişilik randevu şu anda alınamıyor. Lütfen kişi sayısını 1 yap.' }, 409);
+        }
         if (!r.ok || !r.data) return json({ error: 'Uygun saatler şu anda alınamıyor. Birazdan tekrar dene.' }, 502);
         const out = {
           date,

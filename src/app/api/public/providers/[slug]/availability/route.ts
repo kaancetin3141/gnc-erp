@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, err, safeJsonParse } from '@/lib/api-utils'
 import { dealPercent, parseDeals } from '@/lib/deals'
+import { groupPlanner, MAX_GROUP, parsePeople } from '@/lib/appointment-group'
 import { slugify } from '@/lib/slug'
 import { dateToLocalISO } from '@/lib/format'
 import { timeOffCoversRange, findClosureConflict, timeOffLabel } from '@/lib/appointment-timeoff'
@@ -17,7 +18,8 @@ import {
 
 // ============================================================
 // PUBLIC (auth gerektirmez) — slug-bazlı müsait slot listesi
-// Query: ?date=YYYY-MM-DD&serviceId=xxx&staffId=yyy
+// Query: ?date=YYYY-MM-DD&serviceId=xxx&staffId=yyy&people=1..4
+// people > 1: slot ancak bütün grup sığıyorsa müsaittir; seats kişilerin saat ve indirimleridir
 // Returns: [{ time: "09:00", available: true }, ...]
 // Slot interval: service.duration'a göre 15/30/60 dk'lık parçalar
 //   - duration <= 20 → 15 dk
@@ -59,6 +61,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   const dateStr = searchParams.get('date')
   const serviceId = searchParams.get('serviceId') || undefined
   const staffIdQ = searchParams.get('staffId') || undefined
+  const people = parsePeople(searchParams.get('people'))
+  if (!people) return err(`Kişi sayısı 1 ile ${MAX_GROUP} arasında olmalı`, 400)
   // "any" → herhangi bir personel
   const staffIsAny = !staffIdQ || staffIdQ === 'any'
 
@@ -191,7 +195,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     return hit ? { label: timeOffLabel(hit) } : null
   })()
 
-  const slotsWithAvail = allSlots.map((slot) => {
+  const singleSlots = allSlots.map((slot): { time: string; available: boolean; seats?: { time: string; discount: number }[] } => {
     const slotStartMin = timeToMinutes(slot)
     const slotEndMin = slotStartMin + serviceDuration
     if (slotEndMin > dayEndMin) return { time: slot, available: false }
@@ -238,11 +242,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     return { time: slot, available: anyAvailable }
   })
 
+  // Grup için hizmet süresi şart; hizmetsiz sorguda yalnız tek kişilik müsaitlik bilinir
+  const plan = people > 1 && serviceId
+    ? await groupPlanner({
+        providerId: provider.id, workingHours: provider.workingHours, date: dateStr,
+        service: { id: serviceId, duration: serviceDuration }, staffId: staffIsAny ? null : staffIdQ, people,
+      })
+    : null
   const deals = parseDeals(provider.deals)
+  const slotsWithAvail = !plan ? singleSlots : singleSlots.map((s) => {
+    const seats = s.available ? plan(slotToDateTime(dateStr, s.time)) : null
+    return { time: s.time, available: !!seats, seats: seats?.map((x) => ({ time: minutesToTime(x.start.getHours() * 60 + x.start.getMinutes()), discount: dealPercent(deals, x.start) })) }
+  })
 
   return ok({
     // discount: fırsat saatiyse indirim yüzdesi, değilse 0
     slots: slotsWithAvail.map((s) => ({ ...s, discount: dealPercent(deals, slotToDateTime(dateStr, s.time)) })),
+    people,
     workingHours: daySched,
     dayKey,
     closure: slotClosureHit,

@@ -16,13 +16,17 @@ import {
 import { whatsappLink } from '@/lib/format'
 import { sendMail, buildAppointmentEmailHtml } from '@/lib/mailer'
 import { writeIfSlotFree } from '@/lib/appointment-booking'
+import { groupPlanner, MAX_GROUP, parsePeople } from '@/lib/appointment-group'
+import { withLock } from '@/lib/with-lock'
 import { bearerToken, verifyToken } from '@/lib/member-auth'
 
 // ============================================================
 // PUBLIC (auth gerektirmez) — müşteri randevu oluşturma (slug-bazlı)
 // Body: { providerSlug, serviceId, staffId?, date, time, customerName,
 //         customerPhone, customerEmail?, customerNote?, website?,
-//         memberToken? }
+//         memberToken?, people? }
+// - people (2..4): aynı hizmetten grup randevusu; ya herkese yer bulunur ya hiç
+//   kayıt açılmaz. Kişi başına ayrı randevu oluşur, yanıtta group listesi döner
 // - "date" YYYY-MM-DD, "time" HH:mm formatında (URL'den gelen parametreler)
 // - ÜYE BAĞLAMA: gövdedeki memberToken (ya da Authorization Bearer) ile GEÇERLİ
 //   üye token'ı varsa randevu üyeye kalıcı bağlanır (memberId FK); token
@@ -43,6 +47,7 @@ interface BookBody {
   customerEmail?: string
   customerNote?: string
   website?: string // honeypot
+  people?: number
   memberToken?: string // opsiyonel üye token'ı (girişli üye randevusu)
 }
 
@@ -65,6 +70,9 @@ export async function POST(req: NextRequest) {
 
   // Honeypot: bot ise sessizce "başarılıymış" gibi davran (HTTP 400 de dönebilirdik)
   if (website) return err('Geçersiz istek', 400)
+
+  const people = parsePeople(body.people)
+  if (!people) return err(`Kişi sayısı 1 ile ${MAX_GROUP} arasında olmalı`, 400)
 
   if (!providerSlug) return err('İşletme (providerSlug) gerekli', 400)
   if (!serviceId) return err('Hizmet seçimi (serviceId) gerekli', 400)
@@ -335,20 +343,21 @@ export async function POST(req: NextRequest) {
   }
 
   // Oluştur
-  const create = () => db.appointment.create({
+  const create = (seat = { staffId: finalStaffId, start: startDate, end: endDate }, n = 1) => db.appointment.create({
     data: {
       providerId: provider.id,
-      staffId: finalStaffId,
+      staffId: seat.staffId,
       serviceId,
-      customerName: customerName!.trim(),
+      customerName: n > 1 ? `${customerName!.trim()} (${n}. kişi)` : customerName!.trim(),
       customerPhone: customerPhone!.trim(),
-      customerEmail: customerEmail?.trim() || null,
+      // Grupta onay ve hatırlatma e-postası bir kez gider
+      customerEmail: n > 1 ? null : customerEmail?.trim() || null,
       customerNote: customerNote?.trim() || null,
       memberId,
-      date: startDate,
-      endTime: endDate,
+      date: seat.start,
+      endTime: seat.end,
       status,
-      price: dealPrice(service.price, dealPercent(parseDeals(provider.deals), startDate)),
+      price: dealPrice(service.price, dealPercent(parseDeals(provider.deals), seat.start)),
       source: 'web',
     },
     include: {
@@ -356,8 +365,22 @@ export async function POST(req: NextRequest) {
       service: { select: { id: true, name: true, duration: true, price: true } },
     },
   })
-  const appointment = await writeIfSlotFree({ providerId: provider.id, staffId: finalStaffId, start: startDate, end: endDate }, create)
-  if (!appointment) return err('Seçilen zaman dolu, lütfen başka saat deneyin', 409)
+  const group = people === 1
+    ? await writeIfSlotFree({ providerId: provider.id, staffId: finalStaffId, start: startDate, end: endDate }, async () => [await create()])
+    : await withLock(`appointment:${provider.id}`, async () => {
+        const plan = await groupPlanner({
+          providerId: provider.id, workingHours: provider.workingHours, date: date!, service, staffId: isAny ? null : staffId, people,
+        })
+        const seats = plan(startDate)
+        return seats && db.$transaction(seats.map((seat, i) => create(seat, i + 1)))
+      })
+  if (!group) {
+    return err(people === 1 ? 'Seçilen zaman dolu, lütfen başka saat deneyin' : `Bu saatte ${people} kişilik yer kalmadı, lütfen başka saat deneyin`, 409)
+  }
+  const appointment = group[0]
+  const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const seatList = group.map((a) => ({ time: hhmm(a.date), staffName: a.staff?.name ?? null, appointmentCode: a.id.slice(-8).toUpperCase() }))
+  const groupText = people === 1 ? '' : `Kişi sayısı: ${people} (${seatList.map((s) => (s.staffName ? `${s.time} ${s.staffName}` : s.time)).join(', ')})`
 
   // WhatsApp confirmation link — provider'ın telefonuna müşteri randevuyu bildirir
   // Müşteri de kendi telefonundan açabilir (öne çıkan amaç: provider'a bildirim)
@@ -365,6 +388,7 @@ export async function POST(req: NextRequest) {
   const timeLabel = `${String(startDate.getHours()).padStart(2, '0')}:${String(startDate.getMinutes()).padStart(2, '0')}`
   const waText = `Merhaba, ${provider.name} için ${dateLabel} ${timeLabel} tarihinde randevu oluşturdum.\n` +
     `Hizmet: ${service.name}\n` +
+    (groupText && `${groupText}\n`) +
     `Ad Soyad: ${customerName!.trim()}\n` +
     `Telefon: ${customerPhone!.trim()}\n` +
     (appointment.staff ? `Personel: ${appointment.staff.name}\n` : '') +
@@ -372,7 +396,7 @@ export async function POST(req: NextRequest) {
     `Randevu No: ${appointment.id.slice(-8).toUpperCase()}`
   const waLink = whatsappLink(provider.phone, waText)
   // Müşteri telefonuna WhatsApp link (müşteriye hatırlatma)
-  const custWaText = `Randevunuz oluşturuldu!\n${provider.name}\n${dateLabel} ${timeLabel}\nHizmet: ${service.name}${appointment.staff ? `\nPersonel: ${appointment.staff.name}` : ''}\nDurum: ${status === 'onaylandi' ? 'Onaylandı' : 'Beklemede'}\nRandevu No: ${appointment.id.slice(-8).toUpperCase()}`
+  const custWaText = `Randevunuz oluşturuldu!\n${provider.name}\n${dateLabel} ${timeLabel}\nHizmet: ${service.name}${groupText && `\n${groupText}`}${appointment.staff ? `\nPersonel: ${appointment.staff.name}` : ''}\nDurum: ${status === 'onaylandi' ? 'Onaylandı' : 'Beklemede'}\nRandevu No: ${appointment.id.slice(-8).toUpperCase()}`
   const customerWaLink = whatsappLink(customerPhoneNorm, custWaText)
 
   // Audit log
@@ -392,6 +416,7 @@ export async function POST(req: NextRequest) {
           staffId: appointment.staffId,
           serviceId: appointment.serviceId,
           providerSlug: provider.slug ?? providerSlug,
+          ...(people > 1 ? { group: group.map((a) => a.id) } : {}),
         }),
       },
     })
@@ -421,7 +446,7 @@ export async function POST(req: NextRequest) {
         timeLabel,
         status,
         appointmentNo: appointment.id.slice(-8).toUpperCase(),
-        note: appointment.customerNote,
+        note: [groupText, appointment.customerNote].filter(Boolean).join(' · ') || null,
         address: provider.address,
       }),
     }).catch((e) => {
@@ -440,7 +465,9 @@ export async function POST(req: NextRequest) {
     date: dateLabel,
     time: timeLabel,
     isoDate: appointment.date.toISOString(),
-    price: appointment.price,
+    price: group.reduce((sum, a) => sum + a.price, 0),
+    people,
+    group: people > 1 ? seatList : undefined,
     currency: service.currency,
     customerName: appointment.customerName,
     customerPhone: appointment.customerPhone,

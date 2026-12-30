@@ -71,6 +71,7 @@ model Tenant {
   hrShifts            HrShift[]
   tickets             Ticket[]
   cheques             Cheque[]
+  recurringInvoices   RecurringInvoice[]
 }
 
 // Tenant bazlı ayarlar (key-value) — otomasyon threshold, enabled flag vb.
@@ -221,7 +222,8 @@ model Customer {
   exportDocs       ExportDoc[]
   tickets          Ticket[]
   whatsappMessages WhatsAppMessage[]
-  cheques Cheque[]
+  cheques           Cheque[]
+  recurringInvoices RecurringInvoice[]
 }
 
 // ============================================================
@@ -1956,6 +1958,27 @@ model MemberPackageUsage {
 // ============================================================
 // KASA & BANKA — hesaplar ve hareketler
 // (rakip analizi: Site BYS "kasa-banka" modülü)
+// ============================================================
+// Tekrarlayan fatura planı — sıradaki gün: occurrence(startDay, every, count), lib/recurring.ts
+model RecurringInvoice {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  every      String // weekly | monthly | quarterly | yearly
+  startDay   String // YYYY-MM-DD, ilk faturanın günü
+  count      Int      @default(1) // kesilen ya da atlanan dönem sayısı
+  dueDays    Int? // düzenlemeden vadeye gün sayısı
+  currency   String   @default("TRY")
+  lines      String // JSON: InvoiceLineDraft[]
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([tenantId, active])
+}
+
 // ============================================================
 // Çek ve senetler — durum geçişleri ve kasa etkisi lib/cheques.ts'te
 model Cheque {

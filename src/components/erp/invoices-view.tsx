@@ -22,6 +22,7 @@ import type { Invoice, InvoiceListResponse } from './parts/types'
 import { FILTER_STATUSES, getInvoiceStatusMeta, buildInvoiceWhatsAppMessage, toTry, overdueDays } from './parts/invoice-utils'
 import { InvoiceFormDialog } from './parts/invoice-form-dialog'
 import { InvoiceDetailDialog } from './parts/invoice-detail-dialog'
+import { RecurringInvoices } from './parts/recurring-invoices'
 import { InvoiceStats } from './parts/invoice-stats'
 import { InvoiceTable } from './parts/invoice-table'
 import { InvoiceAging, bucketOf, AGING_BUCKETS, type AgingBucket } from './parts/invoice-aging'
@@ -291,6 +292,8 @@ export function InvoicesView() {
           </Button>
         </div>
       </div>
+
+      <RecurringInvoices />
 
       {/* Stats row — 6 kart */}
       <InvoiceStats

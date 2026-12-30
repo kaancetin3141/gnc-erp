@@ -3,6 +3,8 @@ import { db } from '@/lib/db'
 import { nextInvoiceNumber } from '@/lib/doc-number'
 import { deductInvoiceStock, shippedViaIrsaliye, StockError } from '@/lib/stock-utils'
 import { withLock } from '@/lib/with-lock'
+import { dayKey } from '@/lib/cashflow'
+import type { RepeatEvery } from '@/lib/recurring'
 
 type Tx = Prisma.TransactionClient
 
@@ -25,7 +27,8 @@ export function createInvoice(
   data: Omit<Prisma.InvoiceUncheckedCreateInput, 'number' | 'lines'>,
   lines: InvoiceLineDraft[],
   // deductStock: false → stok, sipariş sevk edilince düşer (proforma onayı)
-  opts: { quoteId?: string; deductStock?: boolean } = {},
+  // repeat: aynı fatura bu aralıkla tekrar kesilecek · plan: fatura bu planın sıradaki dönemi
+  opts: { quoteId?: string; deductStock?: boolean; repeat?: RepeatEvery; plan?: { id: string; count: number } } = {},
 ) {
   return withLock(`invoice:${data.tenantId}`, () =>
     db.$transaction(async (tx) => {
@@ -38,6 +41,22 @@ export function createInvoice(
         if (quote?.invoiceId) throw new StockError('Bu teklif zaten faturalandırılmış')
         // Siparişi de bağla: yoksa sipariş ekranı ikinci bir fatura keser
         if (!orderId && quote?.order && !quote.order.invoice) orderId = quote.order.id
+      }
+
+      if (opts.plan) {
+        // İki sekmeden aynı dönem iki kez kesilmesin
+        const claimed = await tx.recurringInvoice.updateMany({ where: { ...opts.plan, active: true }, data: { count: { increment: 1 } } })
+        if (!claimed.count) throw new StockError('Bu dönem zaten kesilmiş ya da plan durdurulmuş')
+      }
+      if (opts.repeat) {
+        const startDay = dayKey(new Date(data.issueDate ?? Date.now()))
+        await tx.recurringInvoice.create({
+          data: {
+            tenantId: data.tenantId, customerId: data.customerId, currency: data.currency, every: opts.repeat, startDay,
+            dueDays: data.dueDate ? Math.max(0, Math.round((Date.parse(dayKey(new Date(data.dueDate))) - Date.parse(startDay)) / 86_400_000)) : null,
+            lines: JSON.stringify(lines),
+          },
+        })
       }
 
       const invoice = await tx.invoice.create({

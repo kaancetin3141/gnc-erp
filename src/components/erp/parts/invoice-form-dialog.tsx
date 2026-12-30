@@ -25,6 +25,7 @@ import {
 import { CURRENCIES } from '@/lib/constants'
 import { formatCurrency } from '@/lib/format'
 import { useAppStore } from '@/store/app-store'
+import { REPEAT_LABELS } from '@/lib/recurring'
 import { formatWeight } from '@/lib/weight-utils'
 import type {
   Invoice, ErpCustomer, ErpCustomerListResponse,
@@ -50,6 +51,7 @@ export function InvoiceFormDialog({
   const { user } = useAppStore()
   const [form, setForm] = useState(emptyInvoiceForm(user?.tenant.defaultCurrency || 'TRY'))
   const [submitting, setSubmitting] = useState(false)
+  const [repeat, setRepeat] = useState('none')
 
   // Müşteri listesi
   const { data: customersData } = useQuery({
@@ -69,6 +71,7 @@ export function InvoiceFormDialog({
 
   useEffect(() => {
     if (open) {
+      setRepeat('none')
       if (editInvoice) {
         setForm({
           customerId: editInvoice.customerId,
@@ -165,8 +168,9 @@ export function InvoiceFormDialog({
         toast.success('Fatura güncellendi')
         qc.invalidateQueries({ queryKey: ['invoice', editInvoice.id] })
       } else {
-        await apiPost('/api/invoices', payload)
+        await apiPost('/api/invoices', { ...payload, repeat: repeat === 'none' ? undefined : repeat })
         toast.success('Fatura oluşturuldu')
+        qc.invalidateQueries({ queryKey: ['recurring-invoices'] })
       }
       qc.invalidateQueries({ queryKey: ['invoices'] })
       onOpenChange(false)
@@ -387,8 +391,21 @@ export function InvoiceFormDialog({
                 </div>
               </div>
 
-              {/* Toplamlar */}
-              <div className="flex justify-end">
+              {/* Tekrar + toplamlar */}
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1.5 sm:w-72">
+                  <Label htmlFor="invoice-repeat" className="text-xs">Tekrar</Label>
+                  <Select value={repeat} onValueChange={setRepeat}>
+                    <SelectTrigger id="invoice-repeat" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Tekrarlama</SelectItem>
+                      {Object.entries(REPEAT_LABELS).map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {repeat !== 'none' && (
+                    <p className="text-xs text-muted-foreground">Günü gelince Faturalar ekranında hazır bekler, onayınızla kesilir.</p>
+                  )}
+                </div>
                 <div className="w-full sm:w-72 space-y-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 p-3">
                   <div className="flex justify-between text-xs">
                     <span className="text-muted-foreground">Ara Toplam</span>
